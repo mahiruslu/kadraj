@@ -27,6 +27,8 @@ final class AnnotationCanvasView: NSView, NSTextFieldDelegate {
     enum Command { case copy, save, saveAs }
     /// ⌘C / ⌘S / ⇧⌘S (the menu-less accessory app has no menu key equivalents).
     var onCommand: (Command) -> Void = { _ in }
+    /// Plain letter pressed that isn't a tool shortcut; returns true when it was handled (overlay actions).
+    var onActionKey: (Character) -> Bool = { _ in false }
 
     /// Embedded in the capture overlay: no margin or background, Esc/Return go to the overlay.
     let embedded: Bool
@@ -404,6 +406,8 @@ final class AnnotationCanvasView: NSView, NSTextFieldDelegate {
         default:
             if let c = chars.first, let tool = EditorTool.allCases.first(where: { $0.shortcut == c }), flags.isEmpty {
                 model.tool = tool
+            } else if let c = chars.first, flags.isEmpty, onActionKey(c) {
+                return
             } else {
                 super.keyDown(with: event)
             }

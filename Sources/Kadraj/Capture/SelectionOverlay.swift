@@ -4,6 +4,22 @@ import KadrajCore
 /// What to do with an image edited directly in the overlay.
 enum OverlayAction: Sendable {
     case done, copy, save, pin, ocr, qr, editor
+
+    /// Single-letter shortcut shown on the toolbar button. Must not collide with `EditorTool.shortcut`
+    /// (v a l r o p h t n b m c).
+    var key: Character? {
+        switch self {
+        case .ocr: "e"
+        case .qr: "q"
+        case .pin: "f"
+        case .editor: "w"
+        case .done, .copy, .save: nil
+        }
+    }
+
+    static func forKey(_ key: Character) -> OverlayAction? {
+        [OverlayAction.ocr, .qr, .pin, .editor].first { $0.key == key }
+    }
 }
 
 enum OverlayResult {
@@ -252,6 +268,11 @@ final class SelectionOverlayController {
             case .copy: self?.perform(.copy)
             case .save, .saveAs: self?.perform(.save)
             }
+        }
+        canvas.onActionKey = { [weak self] key in
+            guard let action = OverlayAction.forKey(key) else { return false }
+            self?.perform(action)
+            return true
         }
         host.addSubview(canvas)
         editCanvas = canvas

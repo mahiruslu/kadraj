@@ -100,7 +100,7 @@ Kadraj menü çubuğunda vizör simgesiyle çalışır. Tüm kısayollar **Ayarl
 Seçimi bıraktığında altında iki satırlık bir araç çubuğu açılır:
 
 - **Üst satır:** araçlar, renkler, kalınlık (S/M/L), geri al / yinele
-- **Alt satır:** **Metin** (OCR), **QR**, **Pinle**, **Editör**, **Kaydet** (`⌘S`), **Kopyala** (`⌘C`), **Bitti** (`Return`)
+- **Alt satır:** **Metin** (OCR, `E`), **QR** (`Q`), **Pinle** (`F`), **Editör** (`W`), **Kaydet** (`⌘S`), **Kopyala** (`⌘C`), **Bitti** (`Return`)
 
 Köşe ve kenar tutamaklarıyla seçimi büyütüp küçültebilirsin; bir işaretleme seçili değilken ok tuşları seçimi taşır, `⌥`+ok boyutlandırır. `Esc` iptal eder.
 

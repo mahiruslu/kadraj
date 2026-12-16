@@ -100,7 +100,7 @@ Kadraj lives in the menu bar (viewfinder icon). Every shortcut can be changed in
 When you release the selection, a two-row toolbar opens under it:
 
 - **Top row:** tools, colors, width (S/M/L), undo / redo
-- **Bottom row:** **Text** (OCR), **QR**, **Pin**, **Editor**, **Save** (`⌘S`), **Copy** (`⌘C`), **Done** (`Return`)
+- **Bottom row:** **Text** (OCR, `E`), **QR** (`Q`), **Pin** (`F`), **Editor** (`W`), **Save** (`⌘S`), **Copy** (`⌘C`), **Done** (`Return`)
 
 Resize the selection with its corner and edge handles; with no annotation selected, arrow keys move it and `⌥`+arrows resize it. `Esc` cancels.
 

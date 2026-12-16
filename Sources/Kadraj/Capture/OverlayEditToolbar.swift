@@ -60,6 +60,18 @@ struct OverlayEditToolbar: View {
     }
 
     private func action(_ title: String, _ symbol: String, _ value: OverlayAction, help: String) -> some View {
-        Button { onAction(value) } label: { Label(title, systemImage: symbol) }.help(help)
+        Button { onAction(value) } label: {
+            HStack(spacing: 4) {
+                Label(title, systemImage: symbol)
+                if let key = value.key {
+                    Text(verbatim: String(key).uppercased())
+                        .font(.system(size: 9, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 4).padding(.vertical, 1)
+                        .background(.secondary.opacity(0.2), in: RoundedRectangle(cornerRadius: 3))
+                }
+            }
+        }
+        .help(value.key.map { "\(help) (\(String($0).uppercased()))" } ?? help)
     }
 }
