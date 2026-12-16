@@ -153,6 +153,12 @@ private struct GeneralTab: View {
                 Toggle("Capture on mouse release", isOn: $settings.captureOnRelease)
                     .help("When off, the selection stays on screen and is captured with Return, a double-click or ✓.")
             }
+            Section {
+                Text(verbatim: AppInfo(infoDictionary: Bundle.main.infoDictionary).displayString)
+                    .font(.caption).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity)
+                    .textSelection(.enabled)
+            }
         }
         .formStyle(.grouped)
         .onAppear { loginItem.refresh() }
