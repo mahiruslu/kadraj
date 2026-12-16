@@ -22,6 +22,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.mainMenu = Self.makeMainMenu()
         Task.detached { Updater.sweepLeftovers() }
+        // Load the OCR model now: a cold first recognition can take tens of seconds.
+        let ocrLanguages = settingsStore.settings.ocrLanguages
+        Task { await TextRecognizer.prewarm(languages: ocrLanguages) }
         let coordinator = CaptureCoordinator(
             settingsStore: settingsStore,
             onPermissionMissing: { [onboarding] in onboarding.show() },

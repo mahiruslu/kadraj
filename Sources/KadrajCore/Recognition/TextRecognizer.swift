@@ -22,6 +22,21 @@ public enum TextRecognizer {
         }
     }
 
+    /// Loads (and lets the system cache) the on-device model ahead of the first real request.
+    /// A cold start can take tens of seconds, so run it at launch instead of on the user's first OCR.
+    public static func prewarm(languages: [String]) async {
+        let size = 128
+        guard let ctx = CGContext(data: nil, width: size, height: size, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+        ctx.setFillColor(CGColor(gray: 1, alpha: 1))
+        ctx.fill(CGRect(x: 0, y: 0, width: size, height: size))
+        ctx.setFillColor(CGColor(gray: 0, alpha: 1))
+        ctx.fill(CGRect(x: 20, y: 56, width: 88, height: 16))
+        guard let image = ctx.makeImage() else { return }
+        _ = try? await recognize(image, languages: languages)
+    }
+
     private static func makeRequest() -> VNRecognizeTextRequest {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate

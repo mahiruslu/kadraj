@@ -60,13 +60,21 @@ final class CaptureCoordinator {
         }
         isCapturing = true
         Task {
-            defer { isCapturing = false }
+            // Recognition can take a while; it must not block the next capture, so it releases early.
+            var released = false
+            @MainActor func release() {
+                guard !released else { return }
+                released = true
+                isCapturing = false
+            }
+            defer { release() }
             do {
                 let frozen = try await ScreenFreezer.freezeAll()
                 guard !frozen.isEmpty else { throw CaptureError.noScreens }
                 guard let image = try await image(for: mode, frozen: frozen) else { return }
                 // Text and QR lookups aren't screenshots: no shutter for them.
                 if mode != .text, mode != .qr { CaptureSound.play(if: settingsStore.settings.playCaptureSound) }
+                if mode == .text || mode == .qr || lastAction == .ocr || lastAction == .qr { release() }
                 switch mode {
                 case .text:
                     let languages = settingsStore.settings.ocrLanguages
