@@ -59,7 +59,10 @@ macOS 14 Sonoma veya üstü · Apple Silicon ve Intel · Apple tarafından imzal
 - ✏️ **Yerinde düzenleme** — Alanı seçtiğin anda altında araç çubuğu açılır: ok, kutu, elips, kalem, vurgulayıcı, metin, numaralı adım, bulanıklaştırma, mozaik. Sürüklemeden bir pencereye tıklarsan o pencere seçilir. Seçim düzenlerken de boyutlandırılabilir.
 - 📜 **Kaydırarak yakalama** — Uzun sayfaları, sohbetleri tek görüntüde birleştirir; sabit başlık ve altbilgiler tekrar etmez.
 - 🔤 **OCR ve QR** — Seçili alandaki metni (Türkçe dahil) internetsiz okur, QR kodları çözer.
-- 🎬 **Ekran kaydı ve GIF** — Alanı veya ekranın tamamını MP4 olarak kaydeder; sistem sesini ve mikrofonunu tek bir ses kanalında ekler, istersen tıklamaları ve klavye kısayollarını gösterir, tek tıkla GIF'e çevirir.
+- 🎬 **Ekran kaydı ve GIF** — Alanı veya ekranın tamamını MP4 olarak kaydeder; sistem sesini ve mikrofonunu tek bir ses kanalında ekler, istersen tıklamaları ve klavye kısayollarını gösterir, tek tıkla GIF'e çevirir. Duraklatıp devam edebilir, geri sayımla başlayabilir, sonradan baştan ve sondan kırpabilirsin.
+- 🕶️ **Hassas metni gizleme** — Görüntüdeki e-posta adreslerini, telefon, kart ve hesap numaralarını bulup düz bantla kapatır. Paylaşmadan önce sonucu kontrol et.
+- 🗂️ **Geçmiş** — İstersen ekran görüntülerini 1–30 gün bu Mac'te saklar; kapanan görüntü kaybolmaz. Varsayılan olarak kapalıdır.
+- 🖼️ **Arka plan ve projeler** — Görüntünün arkasına gradyan koy ya da işaretlemeleri düzenlenebilir kalan bir `.kadraj` projesi kaydet.
 - 📌 **Ekrana pinleme** — Görüntüyü her zaman üstte duran küçük bir pencere olarak sabitler.
 - 🎨 **Renk seçici ve cetvel** — Bir pikselin rengini HEX/RGB/HSL kopyalar, ekranda boyut ölçer.
 - 🔒 **Gizlilik** — Her şey bu Mac'te çalışır. Tek ağ isteği günde bir kez GitHub'dan güncelleme kontrolüdür ve kapatılabilir.
@@ -94,12 +97,17 @@ Kadraj menü çubuğunda vizör simgesiyle çalışır. Tüm kısayollar **Ayarl
 | `⌥⇧Q` | QR kod oku |
 | `⌥⇧C` | Renk seç |
 | `⌥⇧M` | Cetvel |
+| `⌥⇧L` | Son alanı tekrar yakala |
+| `⌥⇧H` | Yakalama geçmişi |
+
+Menü → **Gecikmeli Yakalama** 3, 5 veya 10 saniye bekler; önce bir menü açabilir ya da imleci bir öğenin üstüne getirebilirsin.
 
 ### Seçimden sonra
 
-Seçimi bıraktığında altında iki satırlık bir araç çubuğu açılır:
+Seçimi bıraktığında altında bir araç çubuğu açılır:
 
-- **Üst satır:** araçlar, renkler, kalınlık (S/M/L), geri al / yinele
+- **Üst satır:** araçlar, geri al / yinele
+- **Orta satır:** renkler (ya da kendi rengin), kalınlık (S/M/L), dolgu ve hassas metni kapatan değnek
 - **Alt satır:** **Metin** (OCR, `E`), **QR** (`Q`), **Pinle** (`F`), **Editör** (`W`), **Kaydet** (`⌘S`), **Kopyala** (`⌘C`), **Bitti** (`Return`)
 
 Köşe ve kenar tutamaklarıyla seçimi büyütüp küçültebilirsin; bir işaretleme seçili değilken ok tuşları seçimi taşır, `⌥`+ok boyutlandırır. `Esc` iptal eder.
@@ -115,6 +123,7 @@ Köşe ve kenar tutamaklarıyla seçimi büyütüp küçültebilirsin; bir işar
 | `R` | Dikdörtgen | `M` | Mozaik |
 | `O` | Elips | `C` | Kırp (yalnız editörde) |
 | `P` | Kalem | `H` | Vurgulayıcı |
+| `X` | Karart (düz bant) | | |
 
 `⇧` ile çizgi/ok 45°'ye, dikdörtgen/elips kareye kilitlenir. Renk veya kalınlık değiştirmek seçili işaretlemeyi de değiştirir.
 </details>
@@ -127,13 +136,20 @@ Raycast, Alfred veya Kestirmeler'den:
 
 ```bash
 open "kadraj://capture/area"     # window, fullscreen, scroll, record, text, qr, color, ruler
+open "kadraj://capture/last-area"
+open "kadraj://capture/fullscreen?delay=5"
+open "kadraj://history"
 open "kadraj://settings"
 open "kadraj://check-updates"
 ```
 
+Kestirmeler uygulamasında ayrıca görüntüyü ya da metni sonraki adıma aktaran **Capture Area**, **Capture Full Screen** ve **Recognize Text** eylemleri var.
+
+> `.kadraj` projesi, kapattığın yerler dahil özgün görüntüyü içerir. Paylaşmak için dışa aktarılmış görüntüyü kullan.
+
 ## İzinler
 
-Kadraj'ın istediği tek izin **Ekran Kaydı**dır. İlk açılışta seni yönlendirir: *Sistem Ayarları → Gizlilik ve Güvenlik → Ekran Kaydı* altında Kadraj'ı aç, sonra Kadraj'ı yeniden başlat. **Mikrofon** izni ilk kayıtta istenir (macOS 15 veya üstü; **Ayarlar → Genel → "Mikrofonu kaydet"** ile kapatılabilir). **Erişilebilirlik** izni sadece kayıtlarda **"Klavye kısayollarını göster"** için gerekir.
+Kadraj'ın istediği tek izin **Ekran Kaydı**dır. İlk açılışta seni yönlendirir: *Sistem Ayarları → Gizlilik ve Güvenlik → Ekran Kaydı* altında Kadraj'ı aç, sonra Kadraj'ı yeniden başlat. **Mikrofon** izni ilk kayıtta istenir (macOS 15 veya üstü; **Ayarlar → Kayıt → "Mikrofonu kaydet"** ile kapatılabilir). **Erişilebilirlik** izni sadece kayıtlarda **"Klavye kısayollarını göster"** için gerekir.
 
 macOS 15 ve sonrası zaman zaman *"Kadraj is requesting to bypass the system private window picker…"* diye sorar; bu, ekranı yakalayan tüm araçlarda görülen bir sistem onayıdır, **Allow** ile devam edebilirsin.
 

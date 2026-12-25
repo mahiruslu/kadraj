@@ -5,14 +5,19 @@ import KadrajCore
 @MainActor
 final class StatusMenu: NSObject, NSMenuDelegate {
     struct Actions {
-        var capture: (CaptureMode) -> Void
+        /// Mode and delay in seconds.
+        var capture: (CaptureMode, Int) -> Void
+        var openHistory: () -> Void
+        var openFile: () -> Void
         var openOnboarding: () -> Void
         var openSettings: () -> Void
         var pinClipboard: () -> Void
         var makePinsInteractive: () -> Void
         var closeAllPins: () -> Void
         var pinState: () -> (hasPins: Bool, hasClickThrough: Bool)
-        var recordingState: () -> (isRecording: Bool, elapsed: String)
+        var recordingState: () -> (isRecording: Bool, isPaused: Bool, elapsed: String)
+        var togglePause: () -> Void
+        var discardRecording: () -> Void
         var stopRecording: () -> Void
         var checkForUpdates: () -> Void
     }
@@ -60,11 +65,14 @@ final class StatusMenu: NSObject, NSMenuDelegate {
             stop.target = self
             stop.image = NSImage(systemSymbolName: "stop.circle.fill", accessibilityDescription: nil)
             menu.addItem(stop)
+            let title = recording.isPaused ? String(localized: "Resume Recording") : String(localized: "Pause Recording")
+            menu.addItem(item(title, #selector(togglePauseClicked)))
+            menu.addItem(item(String(localized: "Discard Recording"), #selector(discardClicked)))
             menu.addItem(.separator())
         }
         let hotkeys = settingsStore.settings.hotkeys
         let captures: [(HotkeyAction, CaptureMode)] = [
-            (.captureArea, .area), (.captureWindow, .window), (.captureFullscreen, .fullscreen), (.scrollCapture, .scroll),
+            (.captureArea, .area), (.repeatArea, .repeatArea), (.captureWindow, .window), (.captureFullscreen, .fullscreen), (.scrollCapture, .scroll),
             (.recordScreen, .record),
             (.recognizeText, .text), (.readQRCode, .qr),
             (.pickColor, .color), (.ruler, .ruler),
@@ -76,6 +84,12 @@ final class StatusMenu: NSObject, NSMenuDelegate {
             if let hotkey = hotkeys[action] { applyShortcut(hotkey, to: item) }
             menu.addItem(item)
         }
+        menu.addItem(delayedCaptureItem())
+        menu.addItem(.separator())
+        let history = item(HotkeyAction.showHistory.title, #selector(historyClicked))
+        if let hotkey = hotkeys[.showHistory] { applyShortcut(hotkey, to: history) }
+        menu.addItem(history)
+        menu.addItem(item(String(localized: "Open in Editor…"), #selector(openFileClicked)))
         let pinClipboard = NSMenuItem(title: String(localized: "Pin Image from Clipboard"), action: #selector(pinClipboardClicked), keyEquivalent: "")
         pinClipboard.target = self
         pinClipboard.isEnabled = NSImage.canInit(with: .general) // cheap: no decoding
@@ -114,6 +128,29 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         menu.addItem(NSMenuItem(title: String(localized: "Quit Kadraj"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
     }
 
+    private func item(_ title: String, _ action: Selector) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+        item.target = self
+        return item
+    }
+
+    /// Time to open a menu or hover something before the screen is captured.
+    private func delayedCaptureItem() -> NSMenuItem {
+        let parent = NSMenuItem(title: String(localized: "Delayed Capture"), action: nil, keyEquivalent: "")
+        let submenu = NSMenu()
+        for (index, (action, mode)) in [(HotkeyAction.captureArea, CaptureMode.area), (.captureFullscreen, .fullscreen)].enumerated() {
+            if index > 0 { submenu.addItem(.separator()) }
+            for seconds in [3, 5, 10] {
+                let entry = item(String(localized: "\(action.title) in \(seconds) s"), #selector(captureClicked(_:)))
+                entry.representedObject = mode.rawValue
+                entry.tag = seconds
+                submenu.addItem(entry)
+            }
+        }
+        parent.submenu = submenu
+        return parent
+    }
+
     /// Shows the global shortcut next to the item (display only; Carbon handles the key).
     private func applyShortcut(_ hotkey: Hotkey, to item: NSMenuItem) {
         let name = KeyNames.name(for: hotkey.keyCode)
@@ -130,7 +167,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     @objc private func captureClicked(_ sender: NSMenuItem) {
         guard let raw = sender.representedObject as? String, let mode = CaptureMode(rawValue: raw) else { return }
         // Let the menu close before the screen is frozen.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [actions] in actions.capture(mode) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [actions, delay = sender.tag] in actions.capture(mode, delay) }
     }
 
     @objc private func permissionClicked() {
@@ -138,6 +175,10 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     }
 
     @objc private func settingsClicked() { actions.openSettings() }
+    @objc private func historyClicked() { actions.openHistory() }
+    @objc private func openFileClicked() { actions.openFile() }
+    @objc private func togglePauseClicked() { actions.togglePause() }
+    @objc private func discardClicked() { actions.discardRecording() }
     @objc private func stopRecordingClicked() { actions.stopRecording() }
     @objc private func updatesClicked() { actions.checkForUpdates() }
 

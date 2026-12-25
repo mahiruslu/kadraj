@@ -77,7 +77,7 @@ private final class Pump: @unchecked Sendable {
 
     func run() async {
         await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
-            var finished = false
+            nonisolated(unsafe) var finished = false // only touched on the serial queue below
             input.requestMediaDataWhenReady(on: DispatchQueue(label: "app.kadraj.mixdown.\(label)")) { [self] in
                 while !finished, input.isReadyForMoreMediaData {
                     if let buffer = output.copyNextSampleBuffer(), input.append(buffer) { continue }

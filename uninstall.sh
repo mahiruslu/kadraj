@@ -9,19 +9,26 @@
 
 main() {
   set -euo pipefail
-  local bundle_id="com.mahiruslu.kadraj" dirs app path warned=0
+  local bundle_id="com.mahiruslu.kadraj" app path uid tries=0 warned=0
 
   if [ "${KADRAJ_NO_LAUNCH:-}" != 1 ]; then
-    pkill -x Kadraj 2>/dev/null || true
+    uid="$(id -u)"
+    pkill -x -U "$uid" Kadraj 2>/dev/null || true
+    # Up to 30 s: a running screen recording is finished first.
+    while [ $tries -lt 60 ] && pgrep -x -U "$uid" Kadraj >/dev/null 2>&1; do
+      sleep 0.5
+      tries=$((tries + 1))
+    done
+    pkill -9 -x -U "$uid" Kadraj 2>/dev/null || true
   fi
 
   if [ -n "${KADRAJ_INSTALL_DIR:-}" ]; then
-    dirs="$KADRAJ_INSTALL_DIR"
+    set -- "$KADRAJ_INSTALL_DIR"
   else
-    dirs="/Applications $HOME/Applications"
+    set -- /Applications "$HOME/Applications"
   fi
 
-  for d in $dirs; do
+  for d in "$@"; do
     app="$d/Kadraj.app"
     [ -e "$app" ] || continue
     if rm -rf "$app" 2>/dev/null && [ ! -e "$app" ]; then

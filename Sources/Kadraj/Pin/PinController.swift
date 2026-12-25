@@ -6,7 +6,8 @@ import UniformTypeIdentifiers
 @MainActor
 final class PinController {
     private var pins: [PinPanel] = []
-    var onEdit: (CGImage) -> Void = { _ in }
+    /// The image and its pixels per point.
+    var onEdit: (CGImage, CGFloat) -> Void = { _, _ in }
     var onCopyText: (CGImage) -> Void = { _ in }
 
     var hasPins: Bool { !pins.isEmpty }
@@ -86,7 +87,7 @@ final class PinPanel: NSPanel {
     }
 
     @MainActor func closePin() { controller?.close(self) }
-    @MainActor func edit() { controller?.onEdit(image); closePin() }
+    @MainActor func edit() { controller?.onEdit(image, CGFloat(image.width) / max(naturalSize.width, 1)); closePin() }
     @MainActor func copyText() { controller?.onCopyText(image) }
 }
 
@@ -192,9 +193,11 @@ final class PinView: NSView {
         let level = panel.level
         panel.level = .normal
         defer { panel.level = level }
-        if save.runModal() == .OK, let url = save.url,
-           let data = ImageEncoder.data(for: panel.image, format: .png) {
-            try? data.write(to: url, options: .atomic)
+        guard save.runModal() == .OK, let url = save.url else { return }
+        do {
+            try CaptureOutput.write(panel.image, to: url)
+        } catch {
+            NSAlert(error: error).runModal()
         }
     }
 }

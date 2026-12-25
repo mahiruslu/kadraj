@@ -17,7 +17,9 @@ public struct SemanticVersion: Comparable, Hashable, Sendable {
         let fields = core.split(separator: ".", omittingEmptySubsequences: false)
         guard (1...3).contains(fields.count),
               fields.allSatisfy({ !$0.isEmpty && $0.allSatisfy(\.isASCIIDigit) }) else { return nil }
-        let n = fields.compactMap { Int($0) } + Array(repeating: 0, count: 3 - fields.count)
+        let numbers = fields.compactMap { Int($0) }
+        guard numbers.count == fields.count else { return nil } // too large for Int
+        let n = numbers + Array(repeating: 0, count: 3 - numbers.count)
         major = n[0]; minor = n[1]; patch = n[2]
         if parts.count > 1 {
             let ids = parts[1].split(separator: ".", omittingEmptySubsequences: false).map(String.init)

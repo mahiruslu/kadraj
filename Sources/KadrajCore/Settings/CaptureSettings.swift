@@ -26,6 +26,18 @@ public struct CaptureSettings: Codable, Equatable, Sendable {
     /// Screen recordings: a ring where the mouse is clicked, and the keyboard shortcuts pressed.
     public var highlightClicks: Bool
     public var showKeystrokes: Bool
+    /// File name of screenshots; `{date}` and `{time}` are filled in.
+    public var fileNameTemplate: String
+    /// JPEG and HEIC quality, 0…1.
+    public var imageQuality: Double
+    /// Keeps a copy of every screenshot for `historyDays` days (off: nothing extra is stored).
+    public var keepHistory: Bool
+    /// Days a screenshot stays in the history.
+    public var historyDays: Int
+    /// Shows a bar with sound switches before a recording, and pause / stop during it.
+    public var showRecordingControls: Bool
+    /// Counts down from three before a recording starts.
+    public var recordingCountdown: Bool
 
     public static func defaults(home: URL) -> CaptureSettings {
         CaptureSettings(
@@ -56,7 +68,10 @@ public struct CaptureSettings: Codable, Equatable, Sendable {
                 colorFormat: ColorFormat, showMenuBarIcon: Bool = true,
                 checkForUpdatesAutomatically: Bool = true, recordSystemAudio: Bool = true,
                 recordMicrophone: Bool = true, playCaptureSound: Bool = true,
-                highlightClicks: Bool = false, showKeystrokes: Bool = false) {
+                highlightClicks: Bool = false, showKeystrokes: Bool = false,
+                fileNameTemplate: String = FileNamer.defaultTemplate, imageQuality: Double = 0.9,
+                keepHistory: Bool = false, historyDays: Int = 7,
+                showRecordingControls: Bool = true, recordingCountdown: Bool = true) {
         self.saveDirectory = saveDirectory
         self.format = format
         self.saveToFile = saveToFile
@@ -75,6 +90,12 @@ public struct CaptureSettings: Codable, Equatable, Sendable {
         self.playCaptureSound = playCaptureSound
         self.highlightClicks = highlightClicks
         self.showKeystrokes = showKeystrokes
+        self.fileNameTemplate = fileNameTemplate
+        self.imageQuality = imageQuality
+        self.keepHistory = keepHistory
+        self.historyDays = historyDays
+        self.showRecordingControls = showRecordingControls
+        self.recordingCountdown = recordingCountdown
     }
 
     /// Decodes stored settings; keys missing from older versions fall back to defaults.
@@ -88,7 +109,8 @@ public struct CaptureSettings: Codable, Equatable, Sendable {
         case saveDirectory, format, saveToFile, copyToClipboard, showQuickAccess,
              includeWindowShadow, showLoupe, captureOnRelease, hotkeys, ocrLanguages, colorFormat,
              showMenuBarIcon, checkForUpdatesAutomatically, recordSystemAudio, recordMicrophone,
-             playCaptureSound, highlightClicks, showKeystrokes
+             playCaptureSound, highlightClicks, showKeystrokes, fileNameTemplate, imageQuality,
+             keepHistory, historyDays, showRecordingControls, recordingCountdown
     }
 
     public init(from decoder: Decoder) throws {
@@ -127,6 +149,12 @@ public struct CaptureSettings: Codable, Equatable, Sendable {
         playCaptureSound = try c.decodeIfPresent(Bool.self, forKey: .playCaptureSound) ?? d.playCaptureSound
         highlightClicks = try c.decodeIfPresent(Bool.self, forKey: .highlightClicks) ?? d.highlightClicks
         showKeystrokes = try c.decodeIfPresent(Bool.self, forKey: .showKeystrokes) ?? d.showKeystrokes
+        fileNameTemplate = try c.decodeIfPresent(String.self, forKey: .fileNameTemplate) ?? d.fileNameTemplate
+        imageQuality = try c.decodeIfPresent(Double.self, forKey: .imageQuality) ?? d.imageQuality
+        keepHistory = try c.decodeIfPresent(Bool.self, forKey: .keepHistory) ?? d.keepHistory
+        historyDays = try c.decodeIfPresent(Int.self, forKey: .historyDays) ?? d.historyDays
+        showRecordingControls = try c.decodeIfPresent(Bool.self, forKey: .showRecordingControls) ?? d.showRecordingControls
+        recordingCountdown = try c.decodeIfPresent(Bool.self, forKey: .recordingCountdown) ?? d.recordingCountdown
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -152,6 +180,12 @@ public struct CaptureSettings: Codable, Equatable, Sendable {
         try c.encode(playCaptureSound, forKey: .playCaptureSound)
         try c.encode(highlightClicks, forKey: .highlightClicks)
         try c.encode(showKeystrokes, forKey: .showKeystrokes)
+        try c.encode(fileNameTemplate, forKey: .fileNameTemplate)
+        try c.encode(imageQuality, forKey: .imageQuality)
+        try c.encode(keepHistory, forKey: .keepHistory)
+        try c.encode(historyDays, forKey: .historyDays)
+        try c.encode(showRecordingControls, forKey: .showRecordingControls)
+        try c.encode(recordingCountdown, forKey: .recordingCountdown)
     }
 }
 

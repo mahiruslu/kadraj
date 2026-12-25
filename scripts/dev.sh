@@ -32,10 +32,11 @@ done
 cp Resources/AppIcon.icns "$APP/Contents/Resources/"
 cp -R Resources/*.lproj "$APP/Contents/Resources/"
 sed -e "s/__VERSION__/0.0.0-dev/" -e "s/__BUILD__/0/" Resources/Info.plist > "$APP/Contents/Info.plist"
+scripts/app-intents.sh "$APP" "$bin_dir"
 codesign --force --options runtime --timestamp=none --entitlements Resources/Kadraj.entitlements -s "$identity" "$APP"
 echo "==> Signed with: $identity"
 
 pkill -x Kadraj 2>/dev/null || true
-sleep 0.5
+for _ in {1..60}; do pgrep -x Kadraj >/dev/null || break; sleep 0.5; done # finishes a recording first
 open "$APP"
 echo "==> Running $APP"

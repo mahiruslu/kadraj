@@ -2,7 +2,7 @@ import Foundation
 
 public enum HotkeyAction: String, Codable, CodingKeyRepresentable, CaseIterable, Sendable {
     case captureArea, captureWindow, captureFullscreen, scrollCapture, recordScreen, recognizeText, readQRCode,
-         pickColor, ruler
+         pickColor, ruler, repeatArea, showHistory
 
     public var title: String {
         switch self {
@@ -15,6 +15,8 @@ public enum HotkeyAction: String, Codable, CodingKeyRepresentable, CaseIterable,
         case .readQRCode: String(localized: "Read QR Code")
         case .pickColor: String(localized: "Pick Color")
         case .ruler: String(localized: "Ruler")
+        case .repeatArea: String(localized: "Capture Last Area")
+        case .showHistory: String(localized: "Capture History")
         }
     }
 }
@@ -70,6 +72,8 @@ public struct Hotkey: Codable, Equatable, Hashable, Sendable {
         .readQRCode: Hotkey(keyCode: 12, modifiers: [.option, .shift]),        // Q
         .pickColor: Hotkey(keyCode: 8, modifiers: [.option, .shift]),         // C
         .ruler: Hotkey(keyCode: 46, modifiers: [.option, .shift]),             // M
+        .repeatArea: Hotkey(keyCode: 37, modifiers: [.option, .shift]),        // L
+        .showHistory: Hotkey(keyCode: 4, modifiers: [.option, .shift]),        // H
     ]
 }
 
@@ -98,10 +102,11 @@ public enum KeystrokeDisplay {
     private static let specialKeys: Set<UInt32> = [36, 48, 51, 53, 117, 123, 124, 125, 126,
                                                    122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111]
 
-    /// A label only for shortcuts (⌘, ⌃ or ⌥ held) and special keys; ordinary typing, shifted
-    /// or not, returns nil so passwords and messages never appear in a video.
+    /// A label only for shortcuts (⌘ or ⌃ held) and special keys; ordinary typing returns nil so
+    /// passwords and messages never appear in a video. ⌥ alone counts as typing: many layouts
+    /// need it for characters such as @ # [ ] (⌥Q is @ on a Turkish keyboard).
     public static func label(keyCode: UInt32, modifiers: Hotkey.Modifiers) -> String? {
-        let shortcut = !modifiers.isDisjoint(with: [.command, .control, .option])
+        let shortcut = !modifiers.isDisjoint(with: [.command, .control])
         guard shortcut || specialKeys.contains(keyCode) else { return nil }
         return Hotkey(keyCode: keyCode, modifiers: modifiers).displayString
     }

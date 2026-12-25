@@ -51,12 +51,26 @@ private struct OnboardingView: View {
 
 @MainActor
 enum Relauncher {
-    static func relaunch() {
-        let config = NSWorkspace.OpenConfiguration()
-        config.createsNewApplicationInstance = true
-        let url = Bundle.main.bundleURL
-        NSWorkspace.shared.openApplication(at: url, configuration: config) { _, _ in
-            Task { @MainActor in NSApp.terminate(nil) }
+    /// Quits and starts the app again only after this process has exited: two instances would
+    /// compete for the exclusive global shortcuts. `onCancel` runs if the user cancels quitting.
+    static func relaunch(onCancel: @escaping @MainActor () -> Void = {}) {
+        let waiter = Process()
+        waiter.executableURL = URL(fileURLWithPath: "/bin/sh")
+        waiter.arguments = ["-c", "while kill -0 \(getpid()) 2>/dev/null; do sleep 0.2; done; /usr/bin/open \"$0\"",
+                            Bundle.main.bundleURL.path]
+        do { try waiter.run() } catch {
+            NSLog("Kadraj: relaunch failed: \(error.localizedDescription)")
+            return onCancel()
+        }
+        // Not from a main-queue job (such as a Task): while quitting waits for a video to be
+        // finished it runs a nested run loop, in which the busy main queue would never advance.
+        RunLoop.main.perform(inModes: [.common]) {
+            MainActor.assumeIsolated {
+                NSApp.terminate(nil)
+                // Only reached if quitting was cancelled; don't reopen the app at some later quit.
+                kill(waiter.processIdentifier, SIGKILL)
+                onCancel()
+            }
         }
     }
 }

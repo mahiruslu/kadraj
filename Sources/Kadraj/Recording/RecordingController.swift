@@ -11,23 +11,122 @@ final class RecordingController {
     private(set) var startedAt: Date?
     private let toast: ResultToastController
     private let settings: () -> CaptureSettings
+    private let updateSettings: ((inout CaptureSettings) -> Void) -> Void
+    private var bar: RecordingBar?
+    private var pausedAt: Date?
+    private var pausedTime: TimeInterval = 0
     var onStateChange: (Bool) -> Void = { _ in }
 
-    init(toast: ResultToastController, settings: @escaping () -> CaptureSettings) {
+    init(toast: ResultToastController, settings: @escaping () -> CaptureSettings,
+         updateSettings: @escaping ((inout CaptureSettings) -> Void) -> Void) {
         self.toast = toast
         self.settings = settings
+        self.updateSettings = updateSettings
     }
 
     var isRecording: Bool { session != nil }
+    var isPaused: Bool { pausedAt != nil }
+    /// Stopped recordings whose file is still being written, by file.
+    private var finalizing: [URL: Task<Void, Never>] = [:]
+    /// Quitting now would lose or damage a video: one is running or still being written.
+    var hasUnfinishedFile: Bool { isRecording || !finalizing.isEmpty }
 
     var elapsedText: String {
         guard let startedAt else { return "" }
-        let s = Int(Date().timeIntervalSince(startedAt))
+        let s = max(0, Int((pausedAt ?? Date()).timeIntervalSince(startedAt) - pausedTime))
         return String(format: "%02d:%02d", s / 60, s % 60)
     }
 
+    /// The record shortcut pressed again while the bar waits for Record.
+    func startNow() { bar?.finish(true) }
+
+    /// Shows the bar and the countdown (if turned on), then records. Returns without recording if
+    /// the user cancels either.
     func start(region: CGRect, screen: NSScreen) async throws {
-        let settings = settings()
+        var settings = settings()
+        if settings.showRecordingControls {
+            let microphoneAvailable = if #available(macOS 15.0, *) { true } else { false }
+            let model = RecordingBarModel(systemAudio: settings.recordSystemAudio, microphone: settings.recordMicrophone,
+                                          microphoneAvailable: microphoneAvailable)
+            model.elapsed = { [weak self] in self?.elapsedText ?? "" }
+            model.togglePause = { [weak self] in self?.togglePause() }
+            model.stop = { [weak self] in self?.stop() }
+            model.discard = { [weak self] in self?.confirmDiscard() }
+            let bar = RecordingBar(region: region, screen: screen, model: model)
+            self.bar = bar
+            guard await bar.waitForStart() else { return closeBar() }
+            bar.hide()
+            settings.recordSystemAudio = model.systemAudio
+            if microphoneAvailable { settings.recordMicrophone = model.microphone }
+            updateSettings { [settings] stored in // the choice is remembered for the next recording
+                stored.recordSystemAudio = settings.recordSystemAudio
+                stored.recordMicrophone = settings.recordMicrophone
+            }
+        }
+        do {
+            if settings.recordingCountdown, !(await Countdown.run(seconds: 3, on: screen)) { return closeBar() }
+            try await startSession(region: region, screen: screen, settings: settings)
+        } catch {
+            closeBar()
+            throw error
+        }
+        bar?.showRecording()
+    }
+
+    private func closeBar() {
+        bar?.close()
+        bar = nil
+    }
+
+    func togglePause() {
+        guard let session else { return }
+        let time = CMClockGetTime(CMClockGetHostTimeClock())
+        if let since = pausedAt {
+            pausedTime += Date().timeIntervalSince(since)
+            pausedAt = nil
+        } else {
+            pausedAt = Date()
+        }
+        session.setPaused(isPaused, at: time)
+        bar?.model.phase = isPaused ? .paused : .recording
+    }
+
+    /// Asks first (paused meanwhile), then throws the recording away.
+    func confirmDiscard() {
+        guard let session else { return }
+        let wasPaused = isPaused
+        if !wasPaused { togglePause() }
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Discard this recording?")
+        alert.informativeText = String(localized: "The video will be deleted.")
+        alert.addButton(withTitle: String(localized: "Discard")).hasDestructiveAction = true
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        NSApp.activate()
+        let discard = alert.runModal() == .alertFirstButtonReturn
+        guard self.session === session else { return } // stopped by itself meanwhile
+        if discard {
+            reset()
+            finalizing[session.url] = Task {
+                await session.discard()
+                finalizing[session.url] = nil
+            }
+        } else if !wasPaused {
+            togglePause()
+        }
+    }
+
+    /// Back to idle; the caller takes care of the session that was running.
+    private func reset() {
+        overlay?.close()
+        overlay = nil
+        closeBar()
+        session = nil
+        startedAt = nil
+        pausedAt = nil
+        onStateChange(false)
+    }
+
+    private func startSession(region: CGRect, screen: NSScreen, settings: CaptureSettings) async throws {
         try FileManager.default.createDirectory(at: settings.saveDirectory, withIntermediateDirectories: true)
         let name = FileNamer.fileName(date: Date(), ext: "mp4", prefix: String(localized: "Kadraj Recording"))
         let url = FileNamer.uniqueURL(directory: settings.saveDirectory, fileName: name) {
@@ -52,6 +151,8 @@ final class RecordingController {
         self.overlay = overlay
         self.session = session
         startedAt = Date()
+        pausedTime = 0
+        pausedAt = nil
         onStateChange(true)
     }
 
@@ -95,25 +196,27 @@ final class RecordingController {
         return audio
     }
 
-    func stop() {
-        Task { await stopAndWait() }
+    /// Stops and returns once every file is complete, including one stopped earlier (used when
+    /// quitting, so the MP4 stays playable).
+    func stopAndWait() async {
+        stop()
+        while let task = finalizing.values.first { await task.value }
     }
 
-    /// Finalizes the file (also used when quitting, so the MP4 stays playable).
-    func stopAndWait() async {
+    func stop() {
         guard let session else { return }
         let endTime = CMClockGetTime(CMClockGetHostTimeClock()) // before any await
         let elapsed = elapsedText
-        overlay?.close()
-        overlay = nil
-        self.session = nil
-        startedAt = nil
-        onStateChange(false)
-        do {
-            let url = try await session.stop(endTime: endTime)
-            showResult(url, elapsed: elapsed)
-        } catch {
-            RecognitionOutput.showError(error.localizedDescription, toast: toast)
+        reset()
+        let file = session.url
+        finalizing[file] = Task {
+            defer { finalizing[file] = nil }
+            do {
+                let url = try await session.stop(endTime: endTime)
+                showResult(url, elapsed: elapsed)
+            } catch {
+                RecognitionOutput.showError(error.localizedDescription, toast: toast)
+            }
         }
     }
 
@@ -122,6 +225,7 @@ final class RecordingController {
         toast.show(symbol: "record.circle", title: String(localized: "Recording saved (\(elapsed))"), detail: url.lastPathComponent, actions: [
             ToastAction(title: String(localized: "Open")) { NSWorkspace.shared.open(url) },
             ToastAction(title: String(localized: "Show in Finder")) { NSWorkspace.shared.activateFileViewerSelecting([url]) },
+            ToastAction(title: String(localized: "Trim…")) { RecordingEditorWindow.open(url) },
             ToastAction(title: String(localized: "Convert to GIF")) { [weak self] in self?.exportGIF(url) },
         ])
     }

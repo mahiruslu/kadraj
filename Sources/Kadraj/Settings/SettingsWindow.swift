@@ -54,6 +54,8 @@ private struct SettingsView: View {
         TabView {
             GeneralTab(settings: $store.settings)
                 .tabItem { Label("General", systemImage: "gearshape") }
+            RecordingTab(settings: $store.settings)
+                .tabItem { Label("Recording", systemImage: "record.circle") }
             ShortcutsTab(settings: $store.settings, status: status, recording: recording)
                 .tabItem { Label("Shortcuts", systemImage: "keyboard") }
             RecognitionTab(settings: $store.settings)
@@ -86,13 +88,30 @@ private struct GeneralTab: View {
                 Picker("Format", selection: $settings.format) {
                     Text(verbatim: "PNG").tag(ImageFormat.png)
                     Text(verbatim: "JPEG").tag(ImageFormat.jpeg)
+                    Text(verbatim: "HEIC").tag(ImageFormat.heic)
                 }
                 .pickerStyle(.segmented)
+                if settings.format != .png {
+                    Slider(value: $settings.imageQuality, in: 0.3...1, step: 0.1) {
+                        Text("Quality")
+                    } minimumValueLabel: { Text("Smaller") } maximumValueLabel: { Text("Better") }
+                }
+                TextField("File name", text: $settings.fileNameTemplate, prompt: Text(verbatim: FileNamer.defaultTemplate))
+                    .help("{date} and {time} are replaced with the moment of the capture.")
+                Text(verbatim: FileNamer.fileName(template: settings.fileNameTemplate, date: Date(), ext: settings.format.fileExtension))
+                    .font(.caption).foregroundStyle(.secondary)
             }
             Section("After capture") {
                 Toggle("Save to file", isOn: $settings.saveToFile)
                 Toggle("Copy to clipboard", isOn: $settings.copyToClipboard)
                 Toggle("Show the Quick Access thumbnail", isOn: $settings.showQuickAccess)
+                Toggle("Keep a history of screenshots", isOn: $settings.keepHistory)
+                    .help("Copies are stored only on this Mac and deleted automatically.")
+                if settings.keepHistory {
+                    Picker("Delete after", selection: $settings.historyDays) {
+                        ForEach([1, 3, 7, 30], id: \.self) { Text("\($0) days").tag($0) }
+                    }
+                }
             }
             Section("System") {
                 Toggle("Launch at login", isOn: Binding(get: { loginItem.isEnabled }, set: { loginItem.set($0) }))
@@ -121,25 +140,6 @@ private struct GeneralTab: View {
                     }
                 } else if let error = loginItem.error {
                     Text(error).font(.caption).foregroundStyle(.red)
-                }
-            }
-            Section("Screen recording") {
-                Toggle("Record system audio", isOn: $settings.recordSystemAudio)
-                if #available(macOS 15.0, *) {
-                    Toggle("Record microphone", isOn: $settings.recordMicrophone)
-                } else {
-                    Toggle("Record microphone", isOn: .constant(false)).disabled(true)
-                    Text("Requires macOS 15 or later.").font(.caption).foregroundStyle(.secondary)
-                }
-                Toggle("Highlight clicks", isOn: $settings.highlightClicks)
-                Toggle("Show keyboard shortcuts", isOn: $settings.showKeystrokes)
-                    .help("Only combinations with ⌘, ⌃ or ⌥ and keys like Return or Esc; typed text is never shown.")
-                if settings.showKeystrokes, !RecordingOverlay.canShowKeys(prompt: false) {
-                    HStack {
-                        Text("Needs Accessibility access to see key presses.").font(.caption).foregroundStyle(.secondary)
-                        Button("Open System Settings") { NSWorkspace.shared.open(SystemSettingsLink.accessibility) }
-                            .controlSize(.small)
-                    }
                 }
             }
             Section("Capture") {
@@ -174,6 +174,38 @@ private struct GeneralTab: View {
         if panel.runModal() == .OK, let url = panel.url {
             settings.saveDirectory = url
         }
+    }
+}
+
+private struct RecordingTab: View {
+    @Binding var settings: CaptureSettings
+
+    var body: some View {
+        Form {
+            Section("Screen recording") {
+                Toggle("Record system audio", isOn: $settings.recordSystemAudio)
+                if #available(macOS 15.0, *) {
+                    Toggle("Record microphone", isOn: $settings.recordMicrophone)
+                } else {
+                    Toggle("Record microphone", isOn: .constant(false)).disabled(true)
+                    Text("Requires macOS 15 or later.").font(.caption).foregroundStyle(.secondary)
+                }
+                Toggle("Show recording controls", isOn: $settings.showRecordingControls)
+                    .help("A bar with sound switches before the recording, and pause, stop and discard during it.")
+                Toggle("Count down before recording", isOn: $settings.recordingCountdown)
+                Toggle("Highlight clicks", isOn: $settings.highlightClicks)
+                Toggle("Show keyboard shortcuts", isOn: $settings.showKeystrokes)
+                    .help("Only combinations with ⌘ or ⌃ and keys like Return or Esc; typed text is never shown.")
+                if settings.showKeystrokes, !RecordingOverlay.canShowKeys(prompt: false) {
+                    HStack {
+                        Text("Needs Accessibility access to see key presses.").font(.caption).foregroundStyle(.secondary)
+                        Button("Open System Settings") { NSWorkspace.shared.open(SystemSettingsLink.accessibility) }
+                            .controlSize(.small)
+                    }
+                }
+            }
+        }
+        .formStyle(.grouped)
     }
 }
 

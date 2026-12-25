@@ -5,53 +5,33 @@ struct EditorToolbar: View {
     @ObservedObject var model: EditorModel
     var onCopy: () -> Void
     var onSave: () -> Void
+    var onSaveProject: () -> Void
     var onPin: () -> Void
 
     var body: some View {
-        HStack(spacing: 10) {
-            HStack(spacing: 2) {
-                ForEach(EditorTool.allCases, id: \.self) { tool in
-                    Button { model.tool = tool } label: {
-                        Image(systemName: tool.symbol)
-                            .frame(width: 26, height: 22)
-                            .contentShape(Rectangle())
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                ToolButtons(model: model)
+                Divider().frame(height: 20)
+                UndoButtons(model: model)
+                Spacer(minLength: 8)
+                Button("Pin", action: onPin).help("Pin to screen")
+                Button("Copy", action: onCopy).help("Copy (⌘C)")
+                Button("Save", action: onSave).help("Save (⌘S)") // no default-button: Return must not overwrite the file
+            }
+            HStack(spacing: 10) {
+                StyleControls(model: model)
+                Spacer(minLength: 8)
+                Menu("Background") {
+                    Button("None") { model.setBackdrop(nil) }
+                    ForEach(Array(Backdrop.presets.enumerated()), id: \.offset) { index, backdrop in
+                        Button(String(localized: "Background \(index + 1)")) { model.setBackdrop(backdrop) }
                     }
-                    .buttonStyle(.borderless)
-                    .background(model.tool == tool ? Color.accentColor.opacity(0.25) : .clear,
-                                in: RoundedRectangle(cornerRadius: 5))
-                    .help(Text(verbatim: "\(tool.title) (\(String(tool.shortcut).uppercased()))"))
                 }
+                .fixedSize().help("Add a gradient, padding and a shadow around the image")
+                Button("Save Project…", action: onSaveProject)
+                    .help("Keeps the annotations editable. The file also contains the original image, including anything you covered.")
             }
-            Divider().frame(height: 20)
-            HStack(spacing: 5) {
-                ForEach(RGBAColor.palette, id: \.self) { color in
-                    Button { model.style.color = color } label: {
-                        Circle()
-                            .fill(Color(cgColor: color.cgColor))
-                            .frame(width: 16, height: 16)
-                            .overlay(Circle().stroke(model.style.color == color ? Color.accentColor : .secondary.opacity(0.5),
-                                                     lineWidth: model.style.color == color ? 2.5 : 1))
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            Picker("", selection: $model.style.width) {
-                Text(verbatim: "S").tag(StrokeWidth.small)
-                Text(verbatim: "M").tag(StrokeWidth.medium)
-                Text(verbatim: "L").tag(StrokeWidth.large)
-            }
-            .pickerStyle(.segmented)
-            .frame(width: 96)
-            .help("Stroke width")
-            Divider().frame(height: 20)
-            Button { model.undo() } label: { Image(systemName: "arrow.uturn.backward") }
-                .disabled(!model.history.canUndo).help("Undo (⌘Z)")
-            Button { model.redo() } label: { Image(systemName: "arrow.uturn.forward") }
-                .disabled(!model.history.canRedo).help("Redo (⇧⌘Z)")
-            Spacer()
-            Button("Pin", action: onPin).help("Pin to screen")
-            Button("Copy", action: onCopy).help("Copy (⌘C)")
-            Button("Save", action: onSave).help("Save (⌘S)") // no default-button: Return must not overwrite the file
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)

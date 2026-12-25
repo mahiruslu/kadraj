@@ -10,7 +10,7 @@ permissions:
 
 concurrency:
   group: nightly
-  cancel-in-progress: true
+  cancel-in-progress: false # never stop halfway through replacing the release
 
 jobs:
   nightly:
@@ -19,16 +19,23 @@ jobs:
       # Official builds must be signed + notarized; forks fall back to ad-hoc.
       KADRAJ_REQUIRE_SIGNING: ${{ github.repository == 'mahiruslu/kadraj' && '1' || '' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
-      - uses: maxim-lobanov/setup-xcode@v1
+      - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
         with:
           xcode-version: latest-stable
       - name: Test
         run: swift test
       - name: Installer tests
         run: /bin/bash Tests/install_test.sh
+      # Pushes to main don't run ci.yml, so its script checks run here too.
+      - name: Lint shell scripts
+        run: |
+          brew install shellcheck
+          shellcheck install.sh uninstall.sh scripts/*.sh Tests/*.sh
+      - name: CI script tests
+        run: /bin/bash Tests/ci_test.sh
       - name: Import signing certificate
         env:
           DEVELOPER_ID_P12: ${{ secrets.DEVELOPER_ID_P12 }}
@@ -47,7 +54,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release delete nightly --cleanup-tag -y || true
-          gh release create nightly dist/Kadraj.zip dist/Kadraj.zip.sha256 \
-            --prerelease --title "Nightly" --target "$GITHUB_SHA" \
+          # Upload to a draft first: the old nightly is only removed once the new one is complete.
+          gh release delete nightly-draft -y 2>/dev/null || true
+          gh release create nightly-draft dist/Kadraj.zip dist/Kadraj.zip.sha256 \
+            --draft --prerelease --title "Nightly" --target "$GITHUB_SHA" \
             --notes "Built from ${GITHUB_SHA::7}. Install: curl -fsSL https://raw.githubusercontent.com/mahiruslu/kadraj/main/install.sh | bash -s -- main"
+          if gh release view nightly >/dev/null 2>&1; then gh release delete nightly --cleanup-tag -y; fi
+          gh release edit nightly-draft --tag nightly --target "$GITHUB_SHA" --draft=false

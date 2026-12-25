@@ -76,7 +76,7 @@ final class SelectionOverlayView: NSView {
                 return toLocal(w)
             case .window:
                 return state.hoveredWindow.map { toLocal($0.frame) }
-            case .fullscreen, .text, .qr, .scroll, .record, .ruler, .color: // the overlay mode is only ever .area or .window
+            case .fullscreen, .text, .qr, .scroll, .record, .ruler, .color, .repeatArea: // the overlay mode is only ever .area or .window
                 return nil
             }
         }()

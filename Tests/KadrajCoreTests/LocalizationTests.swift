@@ -58,8 +58,10 @@ private func localizedLiterals() throws -> Set<String> {
     let literal = #""((?:[^"\\]|\\.)*)""#
     let patterns = [
         #"String\(localized: "# + literal,
-        #"\b(?:Text|Button|Toggle|Label|Section|LabeledContent|Picker)\("# + literal,
+        #"\b(?:Text|Button|Toggle|Label|Section|LabeledContent|Picker|Menu|TextField|ColorPicker)\("# + literal,
         #"\.help\("# + literal + #"\)"#,
+        #"\bIntentDescription\("# + literal,
+        #"@Parameter\(title: "# + literal,
     ].map { try! NSRegularExpression(pattern: $0) }
     var found: Set<String> = []
     let sources = root.appendingPathComponent("Sources")

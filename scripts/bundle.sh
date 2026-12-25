@@ -27,12 +27,14 @@ rm -rf "$DIST"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
 binaries=()
+native_bin=""
 for arch in arm64 x86_64; do
   scratch=".build/$arch"
   echo "==> Building $arch"
   swift build -c release --triple "$arch-apple-macosx14.0" --scratch-path "$scratch" --product Kadraj
   bin_dir="$(swift build -c release --triple "$arch-apple-macosx14.0" --scratch-path "$scratch" --show-bin-path)"
   binaries+=("$bin_dir/Kadraj")
+  if [ "$arch" = "$(uname -m)" ]; then native_bin="$bin_dir"; fi
   # SwiftPM resource bundles (identical across archs; copy once).
   if [ "$arch" = arm64 ]; then
     for bundle in "$bin_dir"/*.bundle; do
@@ -47,6 +49,9 @@ lipo -create "${binaries[@]}" -output "$APP/Contents/MacOS/Kadraj"
 sed -e "s/__VERSION__/$VERSION/" -e "s/__BUILD__/$BUILD/" Resources/Info.plist > "$APP/Contents/Info.plist"
 [ -f Resources/AppIcon.icns ] && cp Resources/AppIcon.icns "$APP/Contents/Resources/"
 cp -R Resources/*.lproj "$APP/Contents/Resources/"
+
+echo "==> Adding Shortcuts actions"
+scripts/app-intents.sh "$APP" "$native_bin"
 
 echo "==> Signing with identity: $IDENTITY"
 if [ "$IDENTITY" = "-" ]; then

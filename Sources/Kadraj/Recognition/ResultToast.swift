@@ -114,7 +114,7 @@ private struct ToastView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help("Close")
+            .help("Close").accessibilityLabel(Text("Close"))
         }
         .padding(14)
         .frame(minWidth: 260, alignment: .leading)

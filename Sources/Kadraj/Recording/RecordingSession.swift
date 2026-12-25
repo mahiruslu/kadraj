@@ -28,6 +28,11 @@ final class RecordingSession: NSObject, SCStreamOutput, SCStreamDelegate, @unche
     private var stopped = false
     private var frames = 0
     private var failureReported = false
+    private var clock = PauseClock()
+    /// The newest frame that arrived during a pause: the screen may not change again after it.
+    private var heldFrame: CMSampleBuffer?
+    private var lastVideoTime = CMTime.invalid
+    private var audioEnds: [ObjectIdentifier: CMTime] = [:]
     private var stream: SCStream?
     let url: URL
     /// Called if the stream stops by itself; the controller then finalizes the file.
@@ -123,16 +128,43 @@ final class RecordingSession: NSObject, SCStreamOutput, SCStreamDelegate, @unche
         return session
     }
 
-    /// Stops and finalizes the file; deletes it and throws if nothing was recorded.
+    /// What happens between pausing and resuming is left out of the file.
+    func setPaused(_ paused: Bool, at time: CMTime) {
+        queue.async { [self] in
+            if paused { return clock.pause(at: time) }
+            clock.resume(at: time)
+            if let frame = heldFrame, let start = clock.recordingTime(time) { append(frame, at: start) }
+            heldFrame = nil
+        }
+    }
+
+    /// Stops without keeping anything.
     @MainActor
+    func discard() async {
+        try? await stream?.stopCapture()
+        stream = nil
+        await withCheckedContinuation { continuation in
+            queue.async {
+                self.stopped = true
+                self.writer.cancelWriting()
+                continuation.resume()
+            }
+        }
+        try? FileManager.default.removeItem(at: url)
+    }
+
+    /// Stops and finalizes the file; deletes it and throws if nothing was recorded.
     /// `endTime` is the host-clock moment the user pressed stop.
+    @MainActor
     func stop(endTime: CMTime) async throws -> URL {
         try? await stream?.stopCapture()
         stream = nil
-        let frameCount: Int = await withCheckedContinuation { continuation in
+        let (frameCount, end): (Int, CMTime) = await withCheckedContinuation { continuation in
             queue.async {
                 self.stopped = true
-                continuation.resume(returning: self.frames)
+                let end = self.clock.endTime(endTime)
+                let last = self.lastVideoTime
+                continuation.resume(returning: (self.frames, last.isValid ? max(end, last) : end))
             }
         }
         if writer.status == .failed {
@@ -151,7 +183,7 @@ final class RecordingSession: NSObject, SCStreamOutput, SCStreamDelegate, @unche
         microphoneInput?.markAsFinished()
         // ScreenCaptureKit only delivers frames when something changes: extend the video to the
         // moment the user pressed stop, holding the last frame (sample times use the host clock).
-        writer.endSession(atSourceTime: endTime)
+        writer.endSession(atSourceTime: end)
         await writer.finishWriting()
         if let error = writer.error { throw error }
         if systemAudioInput != nil, microphoneInput != nil {
@@ -184,8 +216,12 @@ final class RecordingSession: NSObject, SCStreamOutput, SCStreamDelegate, @unche
     /// Sound is kept from the first video frame on: the file's timeline starts there.
     private func appendAudio(_ sampleBuffer: CMSampleBuffer, to input: AVAssetWriterInput?) {
         guard started, writer.status == .writing, let input, input.isReadyForMoreMediaData,
-              sampleBuffer.presentationTimeStamp >= sessionStart else { return }
-        input.append(sampleBuffer)
+              let time = clock.recordingTime(sampleBuffer.presentationTimeStamp), time >= sessionStart else { return }
+        // A buffer from just before a pause can reach a little into it; samples must not overlap.
+        let id = ObjectIdentifier(input)
+        if clock.hasPauses, let end = audioEnds[id], time < end { return }
+        guard let retimed = Self.retimed(sampleBuffer, to: time), input.append(retimed) else { return }
+        audioEnds[id] = time + sampleBuffer.duration
     }
 
     private func appendVideo(_ sampleBuffer: CMSampleBuffer) {
@@ -195,12 +231,33 @@ final class RecordingSession: NSObject, SCStreamOutput, SCStreamDelegate, @unche
             if !failureReported { failureReported = true; onStreamStopped() }
             return
         }
+        guard let time = clock.recordingTime(sampleBuffer.presentationTimeStamp) else {
+            heldFrame = sampleBuffer
+            return
+        }
+        append(sampleBuffer, at: time)
+    }
+
+    private func append(_ frame: CMSampleBuffer, at time: CMTime) {
+        guard writer.status == .writing, !lastVideoTime.isValid || time > lastVideoTime else { return }
         if !started {
-            sessionStart = sampleBuffer.presentationTimeStamp
+            sessionStart = time
             writer.startSession(atSourceTime: sessionStart)
             started = true
         }
-        if input.isReadyForMoreMediaData, input.append(sampleBuffer) { frames += 1 }
+        if input.isReadyForMoreMediaData, let retimed = Self.retimed(frame, to: time), input.append(retimed) {
+            frames += 1
+            lastVideoTime = time
+        }
+    }
+
+    private static func retimed(_ buffer: CMSampleBuffer, to time: CMTime) -> CMSampleBuffer? {
+        let original = buffer.presentationTimeStamp
+        guard time != original else { return buffer }
+        return try? CMSampleBuffer(copying: buffer, withNewTiming: buffer.sampleTimingInfos().map { info in
+            CMSampleTimingInfo(duration: info.duration, presentationTimeStamp: info.presentationTimeStamp - original + time,
+                               decodeTimeStamp: .invalid)
+        })
     }
 
     private static func isComplete(_ buffer: CMSampleBuffer) -> Bool {
@@ -212,17 +269,25 @@ final class RecordingSession: NSObject, SCStreamOutput, SCStreamDelegate, @unche
 }
 
 enum GIFExporter {
-    /// 15 fps, at most 640 px wide and 450 frames, saved next to the video.
-    static func export(_ video: URL) async throws -> URL {
+    struct Options: Sendable {
+        var fps = 15.0
+        /// Longest side in pixels.
+        var size = 640
+        /// Part of the video; nil = all of it.
+        var range: CMTimeRange?
+    }
+
+    /// At most 30 seconds' worth of frames (longer clips are thinned), saved next to the video.
+    static func export(_ video: URL, options: Options = Options()) async throws -> URL {
         let asset = AVURLAsset(url: video)
-        let duration = try await asset.load(.duration).seconds
+        let range: CMTimeRange = if let part = options.range { part } else { CMTimeRange(start: .zero, duration: try await asset.load(.duration)) }
         let generator = AVAssetImageGenerator(asset: asset)
         generator.appliesPreferredTrackTransform = true
-        generator.maximumSize = CGSize(width: 640, height: 640)
+        generator.maximumSize = CGSize(width: options.size, height: options.size)
         let tolerance = CMTime(value: 1, timescale: 30)
         generator.requestedTimeToleranceBefore = tolerance
         generator.requestedTimeToleranceAfter = tolerance
-        let timing = GIFTiming.frameTimes(duration: duration, fps: 15, maxFrames: 450)
+        let timing = GIFTiming.frameTimes(duration: range.duration.seconds, fps: options.fps, maxFrames: Int(options.fps * 30))
         let url = FileNamer.uniqueURL(directory: video.deletingLastPathComponent(),
                                       fileName: video.deletingPathExtension().appendingPathExtension("gif").lastPathComponent) {
             FileManager.default.fileExists(atPath: $0.path)
@@ -232,7 +297,7 @@ enum GIFExporter {
             throw CocoaError(.fileWriteUnknown)
         }
         for time in timing.times {
-            let (image, _) = try await generator.image(at: CMTime(seconds: time, preferredTimescale: 600))
+            let (image, _) = try await generator.image(at: CMTime(seconds: range.start.seconds + time, preferredTimescale: 600))
             autoreleasepool { writer.add(image) }
         }
         guard writer.finish() else { throw CocoaError(.fileWriteUnknown) }

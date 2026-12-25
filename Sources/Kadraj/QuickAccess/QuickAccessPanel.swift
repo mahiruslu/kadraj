@@ -1,4 +1,5 @@
 import AppKit
+import KadrajCore
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -94,8 +95,9 @@ final class QuickAccessEntry {
         dismissTask?.cancel()
         dismissTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(8))
-            guard !Task.isCancelled else { return }
-            self?.model.close?()
+            guard !Task.isCancelled, let self else { return }
+            if self.model.isSaving { return self.scheduleDismiss() } // keep it while the save panel is open
+            self.model.close?()
         }
     }
 }
@@ -109,6 +111,7 @@ final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
 final class QuickAccessModel: ObservableObject {
     let result: CaptureResult
     let image: NSImage
+    private(set) var isSaving = false
     var close: (() -> Void)?
     var hoverChanged: ((Bool) -> Void)?
     var recognizeText: (CGImage) -> Void = { _ in }
@@ -132,13 +135,18 @@ final class QuickAccessModel: ObservableObject {
 
     func saveAs() {
         let panel = NSSavePanel()
-        panel.allowedContentTypes = [.png]
+        let format = ImageFormat(pathExtension: result.fileURL?.pathExtension ?? "png")
+        panel.allowedContentTypes = [format.utType] + ImageFormat.allCases.filter { $0 != format }.map(\.utType)
         panel.nameFieldStringValue = result.fileURL?.lastPathComponent ?? "Kadraj.png"
         NSApp.activate()
-        if panel.runModal() == .OK, let url = panel.url,
-           let data = NSBitmapImageRep(cgImage: result.image).representation(using: .png, properties: [:]) {
-            try? data.write(to: url, options: .atomic)
+        isSaving = true
+        defer { isSaving = false }
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try CaptureOutput.write(result.image, to: url)
             close?()
+        } catch {
+            NSAlert(error: error).runModal() // the thumbnail stays, so nothing is lost
         }
     }
 
@@ -158,10 +166,18 @@ final class QuickAccessModel: ObservableObject {
         close?()
     }
 
+    private static let dragFolder = FileManager.default.temporaryDirectory.appendingPathComponent("Kadraj", isDirectory: true)
+
+    /// Deletes screenshots written for drag & drop. Only at launch and quit: the app they were
+    /// dropped on may read them any time after the drop.
+    static func removeDragFiles() {
+        try? FileManager.default.removeItem(at: dragFolder)
+    }
+
     /// File for drag & drop: the saved file, or a temporary PNG.
     func dragItem() -> NSItemProvider {
         if let url = result.fileURL, let provider = NSItemProvider(contentsOf: url) { return provider }
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("Kadraj", isDirectory: true)
+        let dir = Self.dragFolder.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let url = dir.appendingPathComponent("Kadraj \(Int(Date().timeIntervalSince1970)).png")
         if let data = NSBitmapImageRep(cgImage: result.image).representation(using: .png, properties: [:]) {
@@ -210,7 +226,7 @@ private struct QuickAccessView: View {
                                 Image(systemName: "xmark.circle.fill").font(.system(size: 16))
                                     .foregroundStyle(.white, .black.opacity(0.6))
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.plain).accessibilityLabel(Text("Close"))
                             Spacer()
                         }
                         Spacer()
