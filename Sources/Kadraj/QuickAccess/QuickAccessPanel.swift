@@ -1,4 +1,5 @@
 import AppKit
+import KadrajCore
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -134,8 +135,8 @@ final class QuickAccessModel: ObservableObject {
 
     func saveAs() {
         let panel = NSSavePanel()
-        let isJPEG = result.fileURL?.pathExtension.lowercased() == "jpg"
-        panel.allowedContentTypes = isJPEG ? [.jpeg, .png] : [.png, .jpeg]
+        let format = ImageFormat(pathExtension: result.fileURL?.pathExtension ?? "png")
+        panel.allowedContentTypes = [format.utType] + ImageFormat.allCases.filter { $0 != format }.map(\.utType)
         panel.nameFieldStringValue = result.fileURL?.lastPathComponent ?? "Kadraj.png"
         NSApp.activate()
         isSaving = true
@@ -225,7 +226,7 @@ private struct QuickAccessView: View {
                                 Image(systemName: "xmark.circle.fill").font(.system(size: 16))
                                     .foregroundStyle(.white, .black.opacity(0.6))
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.plain).accessibilityLabel(Text("Close"))
                             Spacer()
                         }
                         Spacer()

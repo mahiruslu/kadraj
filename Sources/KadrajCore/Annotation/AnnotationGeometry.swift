@@ -46,13 +46,13 @@ public enum AnnotationGeometry {
         case .step(let center, _):
             let d = stepDiameter(width: width)
             return CGRect(x: center.x - d / 2, y: center.y - d / 2, width: d, height: d)
-        case .pixelate(let r), .blur(let r):
+        case .pixelate(let r), .blur(let r), .redact(let r):
             return r.standardized
         }
     }
 
-    /// The topmost (last) annotation under `p`. Rectangles and ellipses are hit only near
-    /// their outline, so something underneath them stays selectable.
+    /// The topmost (last) annotation under `p`. Outlined rectangles and ellipses are
+    /// hit only near their outline, so something underneath them stays selectable.
     public static func hitTest(_ p: CGPoint, annotations: [Annotation], tolerance: CGFloat = 8) -> UUID? {
         annotations.last { isHit(p, $0, tolerance: tolerance) }?.id
     }
@@ -69,14 +69,16 @@ public enum AnnotationGeometry {
         case .rectangle(let rect):
             let r = rect.standardized
             let slack = tolerance + w / 2
+            if annotation.style.filled { return r.insetBy(dx: -slack, dy: -slack).contains(p) }
             return r.insetBy(dx: -slack, dy: -slack).contains(p) && !r.insetBy(dx: slack, dy: slack).contains(p)
         case .ellipse(let rect):
             let r = rect.standardized
             let a = r.width / 2, b = r.height / 2
             guard a > 0, b > 0 else { return false }
             let nx = (p.x - r.midX) / a, ny = (p.y - r.midY) / b
-            return abs(sqrt(nx * nx + ny * ny) - 1) * min(a, b) <= tolerance + w / 2
-        case .text, .step, .pixelate, .blur:
+            let outside = (sqrt(nx * nx + ny * ny) - 1) * min(a, b)
+            return (annotation.style.filled ? outside : abs(outside)) <= tolerance + w / 2
+        case .text, .step, .pixelate, .blur, .redact:
             return bounds(of: annotation.kind, width: w).contains(p)
         }
     }

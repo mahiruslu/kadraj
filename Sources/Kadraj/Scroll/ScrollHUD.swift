@@ -14,40 +14,9 @@ final class ScrollHUD {
     private var continuation: CheckedContinuation<Bool, Never>?
 
     init(region: CGRect, screen: NSScreen) {
-        let outline = region.insetBy(dx: -3, dy: -3)
-        frame = NSPanel(contentRect: outline, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        frame.level = .floating
-        frame.isOpaque = false
-        frame.backgroundColor = .clear
-        frame.ignoresMouseEvents = true
-        frame.hasShadow = false
-        frame.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        let border = NSView(frame: CGRect(origin: .zero, size: outline.size))
-        border.wantsLayer = true
-        border.layer?.borderColor = NSColor.systemRed.cgColor
-        border.layer?.borderWidth = 2
-        border.layer?.cornerRadius = 3
-        frame.contentView = border
+        frame = HUDPanel.outline(around: region)
         frame.orderFrontRegardless()
-
-        let view = FirstMouseHostingView(rootView: ScrollHUDView(model: model))
-        let size = view.fittingSize
-        panel = NSPanel(contentRect: CGRect(origin: .zero, size: size), styleMask: [.borderless, .nonactivatingPanel],
-                        backing: .buffered, defer: false)
-        panel.level = .floating
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = true
-        panel.becomesKeyOnlyIfNeeded = true
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        panel.contentView = view
-        // Below the region, else above it; only as a last resort inside it (it would block scrolling there).
-        let area = screen.visibleFrame
-        var origin = CGPoint(x: region.midX - size.width / 2, y: region.minY - size.height - 12)
-        if origin.y < area.minY { origin.y = region.maxY + 12 }
-        if origin.y + size.height > area.maxY { origin.y = region.minY + 12 }
-        origin.x = min(max(area.minX + 8, origin.x), area.maxX - size.width - 8)
-        panel.setFrameOrigin(origin)
+        panel = HUDPanel.controls(ScrollHUDView(model: model), for: region, on: screen)
         panel.orderFrontRegardless()
 
         model.done = { [weak self] in self?.finish(true) }
@@ -127,8 +96,6 @@ private struct ScrollHUDView: View {
             Button("Cancel") { model.cancel() }.fixedSize()
             Button("Done") { model.done() }.buttonStyle(.borderedProminent).fixedSize()
         }
-        .padding(12)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(.white.opacity(0.15), lineWidth: 1))
+        .hudBackground()
     }
 }

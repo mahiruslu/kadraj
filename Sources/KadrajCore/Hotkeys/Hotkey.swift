@@ -2,7 +2,7 @@ import Foundation
 
 public enum HotkeyAction: String, Codable, CodingKeyRepresentable, CaseIterable, Sendable {
     case captureArea, captureWindow, captureFullscreen, scrollCapture, recordScreen, recognizeText, readQRCode,
-         pickColor, ruler
+         pickColor, ruler, repeatArea, showHistory
 
     public var title: String {
         switch self {
@@ -15,6 +15,8 @@ public enum HotkeyAction: String, Codable, CodingKeyRepresentable, CaseIterable,
         case .readQRCode: String(localized: "Read QR Code")
         case .pickColor: String(localized: "Pick Color")
         case .ruler: String(localized: "Ruler")
+        case .repeatArea: String(localized: "Capture Last Area")
+        case .showHistory: String(localized: "Capture History")
         }
     }
 }
@@ -70,6 +72,8 @@ public struct Hotkey: Codable, Equatable, Hashable, Sendable {
         .readQRCode: Hotkey(keyCode: 12, modifiers: [.option, .shift]),        // Q
         .pickColor: Hotkey(keyCode: 8, modifiers: [.option, .shift]),         // C
         .ruler: Hotkey(keyCode: 46, modifiers: [.option, .shift]),             // M
+        .repeatArea: Hotkey(keyCode: 37, modifiers: [.option, .shift]),        // L
+        .showHistory: Hotkey(keyCode: 4, modifiers: [.option, .shift]),        // H
     ]
 }
 

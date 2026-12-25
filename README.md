@@ -56,10 +56,13 @@ macOS 14 Sonoma or later · Apple Silicon and Intel · signed and notarized by A
 
 ## What it does
 
-- ✏️ **Annotate in place** — The moment you select an area, a toolbar opens under it: arrow, box, ellipse, pen, highlighter, text, numbered steps, blur, pixelate. Click a window without dragging to select it instead. The selection stays resizable while you annotate.
+- ✏️ **Annotate in place** — The moment you select an area, a toolbar opens under it: arrow, box, ellipse, pen, highlighter, text, numbered steps, blur, pixelate, redact, in any color, outlined or filled. Click a window without dragging to select it instead. The selection stays resizable while you annotate.
 - 📜 **Scrolling capture** — Stitches long pages and chats into one image; sticky headers and footers don't repeat.
 - 🔤 **OCR and QR** — Reads text in the selection offline (Turkish included) and decodes QR codes.
-- 🎬 **Screen recording and GIF** — Records an area or the whole screen as MP4, with system audio and your microphone (mixed into one track), optional click highlights and keyboard shortcuts, and converts it to GIF in one click.
+- 🎬 **Screen recording and GIF** — Records an area or the whole screen as MP4, with system audio and your microphone (mixed into one track), optional click highlights and keyboard shortcuts, and converts it to GIF in one click. Pause and resume, count down first, trim the ends afterwards.
+- 🕶️ **Hide sensitive text** — Finds e-mail addresses, phone, card and account numbers in the image and covers them with solid bars. Check the result before you share it.
+- 🗂️ **History** — Optionally keeps your screenshots for 1–30 days on this Mac, so a closed one isn't lost. Off by default.
+- 🖼️ **Backgrounds and projects** — Put a gradient behind the image, or save a `.kadraj` project whose annotations stay editable.
 - 📌 **Pin to screen** — Keeps an image floating above everything.
 - 🎨 **Color picker and ruler** — Copies a pixel's color as HEX/RGB/HSL, measures on screen.
 - 🔒 **Private** — Everything runs on your Mac. The only network request is a once-a-day update check against GitHub, which you can turn off.
@@ -94,12 +97,17 @@ Kadraj lives in the menu bar (viewfinder icon). Every shortcut can be changed in
 | `⌥⇧Q` | Read a QR code |
 | `⌥⇧C` | Pick a color |
 | `⌥⇧M` | Ruler |
+| `⌥⇧L` | Capture the last area again |
+| `⌥⇧H` | Capture history |
+
+Menu → **Delayed Capture** waits 3, 5 or 10 seconds, so you can open a menu or hover something first.
 
 ### After selecting
 
-When you release the selection, a two-row toolbar opens under it:
+When you release the selection, a toolbar opens under it:
 
-- **Top row:** tools, colors, width (S/M/L), undo / redo
+- **Top row:** tools, undo / redo
+- **Middle row:** colors (or your own), width (S/M/L), fill, and the wand that covers sensitive text
 - **Bottom row:** **Text** (OCR, `E`), **QR** (`Q`), **Pin** (`F`), **Editor** (`W`), **Save** (`⌘S`), **Copy** (`⌘C`), **Done** (`Return`)
 
 Resize the selection with its corner and edge handles; with no annotation selected, arrow keys move it and `⌥`+arrows resize it. `Esc` cancels.
@@ -115,6 +123,7 @@ Resize the selection with its corner and edge handles; with no annotation select
 | `R` | Rectangle | `M` | Pixelate |
 | `O` | Ellipse | `C` | Crop (editor only) |
 | `P` | Pen | `H` | Highlighter |
+| `X` | Redact (solid bar) | | |
 
 `⇧` snaps lines/arrows to 45° and rectangles/ellipses to squares. Changing color or width also restyles the selected annotation.
 </details>
@@ -127,13 +136,20 @@ From Raycast, Alfred or Shortcuts:
 
 ```bash
 open "kadraj://capture/area"     # window, fullscreen, scroll, record, text, qr, color, ruler
+open "kadraj://capture/last-area"
+open "kadraj://capture/fullscreen?delay=5"
+open "kadraj://history"
 open "kadraj://settings"
 open "kadraj://check-updates"
 ```
 
+The Shortcuts app also has **Capture Area**, **Capture Full Screen** and **Recognize Text** actions, which pass the image or text to the next step.
+
+> A `.kadraj` project contains the original image, including anything you covered. Share an exported image instead.
+
 ## Permissions
 
-Kadraj only needs **Screen Recording**. On first launch it guides you: enable Kadraj under *System Settings → Privacy & Security → Screen Recording*, then relaunch it. **Microphone** access is asked for on your first recording (macOS 15 or later; turn it off with **Settings → General → "Record microphone"**). **Accessibility** is needed only for **"Show keyboard shortcuts"** in recordings.
+Kadraj only needs **Screen Recording**. On first launch it guides you: enable Kadraj under *System Settings → Privacy & Security → Screen Recording*, then relaunch it. **Microphone** access is asked for on your first recording (macOS 15 or later; turn it off with **Settings → Recording → "Record microphone"**). **Accessibility** is needed only for **"Show keyboard shortcuts"** in recordings.
 
 macOS 15 and later occasionally show *"Kadraj is requesting to bypass the system private window picker…"* — a system prompt every screen-capturing tool gets; choose **Allow**.
 

@@ -22,26 +22,31 @@ public struct RGBAColor: Codable, Hashable, Sendable {
     public static let palette: [RGBAColor] = [.red, .orange, .yellow, .green, .blue, .black, .white]
 
     public var cgColor: CGColor { CGColor(srgbRed: r, green: g, blue: b, alpha: a) }
+    /// Black or white, whichever reads better on this color.
+    public var contrasting: RGBAColor { 0.299 * r + 0.587 * g + 0.114 * b > 0.6 ? .black : .white }
     public func withAlpha(_ alpha: Double) -> RGBAColor { RGBAColor(r: r, g: g, b: b, a: alpha) }
 }
 
 /// Stroke widths in image pixels.
-public enum StrokeWidth: CGFloat, CaseIterable, Sendable {
+public enum StrokeWidth: CGFloat, Codable, CaseIterable, Sendable {
     case small = 3, medium = 6, large = 10
 }
 
-public struct AnnotationStyle: Equatable, Sendable {
+public struct AnnotationStyle: Codable, Equatable, Sendable {
     public var color: RGBAColor
     public var width: StrokeWidth
+    /// Solid rectangles and ellipses, and a background behind text.
+    public var filled: Bool
 
-    public init(color: RGBAColor, width: StrokeWidth) {
+    public init(color: RGBAColor, width: StrokeWidth, filled: Bool = false) {
         self.color = color
         self.width = width
+        self.filled = filled
     }
 }
 
 /// Geometry is in image pixels with a top-left origin.
-public enum AnnotationKind: Equatable, Sendable {
+public enum AnnotationKind: Codable, Equatable, Sendable {
     case arrow(CGPoint, CGPoint)
     case line(CGPoint, CGPoint)
     case rectangle(CGRect)
@@ -52,9 +57,11 @@ public enum AnnotationKind: Equatable, Sendable {
     case step(center: CGPoint, number: Int)
     case pixelate(CGRect)
     case blur(CGRect)
+    /// An opaque box: unlike blur and pixelate, nothing underneath can be recovered.
+    case redact(CGRect)
 }
 
-public struct Annotation: Identifiable, Equatable, Sendable {
+public struct Annotation: Codable, Identifiable, Equatable, Sendable {
     public let id: UUID
     public var kind: AnnotationKind
     public var style: AnnotationStyle
@@ -80,6 +87,7 @@ public struct Annotation: Identifiable, Equatable, Sendable {
         case .step(let center, let number): copy.kind = .step(center: p(center), number: number)
         case .pixelate(let rect): copy.kind = .pixelate(r(rect))
         case .blur(let rect): copy.kind = .blur(r(rect))
+        case .redact(let rect): copy.kind = .redact(r(rect))
         }
         return copy
     }

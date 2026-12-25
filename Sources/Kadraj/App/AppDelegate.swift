@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let toast = ResultToastController()
     private let pins = PinController()
     private var recorder: RecordingController?
+    private lazy var history = HistoryController(store: settingsStore)
     private lazy var updater = Updater(toast: toast, isRecording: { [weak self] in self?.recorder?.isRecording ?? false })
     private var statusMenu: StatusMenu?
     private var coordinator: CaptureCoordinator?
@@ -47,10 +48,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         coordinator.pin = { [pins] image, scale in
             pins.pin(image, pointSize: CGSize(width: CGFloat(image.width) / scale, height: CGFloat(image.height) / scale))
         }
-        let recorder = RecordingController(toast: toast, settings: { [settingsStore] in settingsStore.settings })
+        let recorder = RecordingController(toast: toast, settings: { [settingsStore] in settingsStore.settings },
+                                           updateSettings: { [settingsStore] change in change(&settingsStore.settings) })
         self.recorder = recorder
         coordinator.startRecording = { rect, screen in try await recorder.start(region: rect, screen: screen) }
         EditorWindowController.settings = { [settingsStore] in settingsStore.settings }
+        coordinator.onScreenshot = { [history] image, scale in history.add(image, scale: scale) }
+        history.edit = { image, scale in EditorWindowController.open(image: image, sourceURL: nil, scale: scale) }
+        history.pin = { [pins] image, scale in
+            pins.pin(image, pointSize: CGSize(width: CGFloat(image.width) / scale, height: CGFloat(image.height) / scale))
+        }
+        history.prune()
         quickAccess.pin = { [pins] result in pins.pin(result.image, pointSize: result.pointSize) }
         EditorWindowController.pin = { [pins] image, scale in
             pins.pin(image, pointSize: CGSize(width: CGFloat(image.width) / scale, height: CGFloat(image.height) / scale))
@@ -86,7 +94,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             appInfo: AppInfo(infoDictionary: Bundle.main.infoDictionary),
             settingsStore: settingsStore,
             actions: .init(
-                capture: { [weak self] in self?.startCapture($0) },
+                capture: { [weak self] in self?.startCapture($0, delay: $1) },
+                openHistory: { [history] in history.show() },
+                openFile: { EditorWindowController.chooseFile() },
                 openOnboarding: { [onboarding] in onboarding.show() },
                 openSettings: { settingsWindow.show() },
                 pinClipboard: { [pins] in
@@ -98,7 +108,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 makePinsInteractive: { [pins] in pins.makeAllInteractive() },
                 closeAllPins: { [pins] in pins.closeAll() },
                 pinState: { [pins] in (pins.hasPins, pins.hasClickThroughPins) },
-                recordingState: { (recorder.isRecording, recorder.elapsedText) },
+                recordingState: { (recorder.isRecording, recorder.isPaused, recorder.elapsedText) },
+                togglePause: { recorder.togglePause() },
+                discardRecording: { recorder.confirmDiscard() },
                 stopRecording: { recorder.stop() },
                 checkForUpdates: { [weak self] in self?.updater.check() }))
         recorder.onStateChange = { [weak self] on in self?.statusMenu?.setRecording(on) }
@@ -127,7 +139,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // (it only runs once a day; the hourly look also covers a Mac that slept through it).
         DispatchQueue.main.asyncAfter(deadline: .now() + 15) { [weak self] in self?.checkForUpdatesIfDue() }
         updateTimer = Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.checkForUpdatesIfDue() }
+            MainActor.assumeIsolated {
+                self?.checkForUpdatesIfDue()
+                self?.history.prune()
+            }
         }
 
         isReady = true
@@ -182,8 +197,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         urls.forEach(handle)
     }
 
-    /// kadraj://capture/area|window|fullscreen|text|qr, kadraj://settings
+    /// kadraj://capture/<mode>[?delay=seconds], kadraj://settings, kadraj://history, or a file to edit
     private func handle(_ url: URL) {
+        if url.isFileURL { return EditorWindowController.openFile(url) }
+        if url.scheme == "kadraj", url.host == "history" { return history.show() }
         if url.scheme == "kadraj", url.host == "settings" {
             settingsWindow?.show()
             return
@@ -197,12 +214,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             NSLog("Kadraj: unsupported URL \(url.absoluteString)")
             return
         }
-        startCapture(mode)
+        let delay = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "delay" }?.value.flatMap(Int.init)
+        startCapture(mode, delay: min(max(delay ?? 0, 0), 60))
     }
+
+    /// Takes a screenshot for a Shortcuts action.
+    func capture(_ mode: CaptureMode) async throws -> CGImage? {
+        guard let coordinator, recorder?.isRecording != true else { throw CaptureError.busy }
+        return try await coordinator.capture(mode)
+    }
+
+    var ocrLanguages: [String] { settingsStore.settings.ocrLanguages }
 
     /// Single entry point for menu, shortcuts and URLs: the record action toggles, and nothing
     /// else starts while a recording is running.
-    private func startCapture(_ mode: CaptureMode) {
+    private func startCapture(_ mode: CaptureMode, delay: Int = 0) {
+        if let countdown = Countdown.active { return countdown.cancel() }
         if let recorder, recorder.isRecording {
             if mode == .record { recorder.stop() } else { NSSound.beep() }
             return
@@ -212,11 +239,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             hud.finishKeeping()
             return
         }
+        if mode == .record, coordinator?.isBusy == true { recorder?.startNow(); return }
         if mode == .color {
             if coordinator?.isBusy == true { NSSound.beep() } else { pickColor() }
             return
         }
-        coordinator?.start(mode)
+        coordinator?.start(mode, delay: delay)
     }
 
     /// System color sampler (no permission needed); the color is copied in the chosen format.
@@ -253,6 +281,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .readQRCode: startCapture(.qr)
         case .pickColor: startCapture(.color)
         case .ruler: startCapture(.ruler)
+        case .repeatArea: startCapture(.repeatArea)
+        case .showHistory: history.show()
         }
     }
 }

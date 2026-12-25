@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import KadrajCore
 
 /// What to do with an image edited directly in the overlay.
@@ -6,7 +7,7 @@ enum OverlayAction: Sendable {
     case done, copy, save, pin, ocr, qr, editor
 
     /// Single-letter shortcut shown on the toolbar button. Must not collide with `EditorTool.shortcut`
-    /// (v a l r o p h t n b m c).
+    /// (v a l r o p h t n b m x c).
     var key: Character? {
         switch self {
         case .ocr: "e"
@@ -86,6 +87,7 @@ final class SelectionOverlayController {
     private var editCanvas: AnnotationCanvasView?
     private var editBar: NSView?
     private var editScreen: NSScreen?
+    private var noticeObserver: AnyCancellable?
 
     init(frozen: [FrozenScreen], mode: CaptureMode, settings: CaptureSettings, windows: [WindowCandidate]) {
         self.frozen = frozen
@@ -262,6 +264,7 @@ final class SelectionOverlayController {
         let canvas = AnnotationCanvasView(model: model, embedded: true)
         canvas.frame = host.bounds
         canvas.captureRect = SelectionGeometry.pixelCropRect(selection: local, screenSize: screen.frame.size, scale: item.scale)
+        model.searchArea = canvas.captureRect
         canvas.onCaptureRectChange = { [weak self] rect in self?.captureRectChanged(rect) }
         canvas.onCommand = { [weak self] command in
             switch command {
@@ -282,6 +285,9 @@ final class SelectionOverlayController {
         host.addSubview(bar)
         editBar = bar
         layoutToolbar()
+        // The search result makes the bar wider for a moment.
+        noticeObserver = model.$notice.sink { [weak self] _ in DispatchQueue.main.async { self?.layoutToolbar() } }
+        NSColorPanel.shared.level = NSWindow.Level(OverlayPanel.windowLevel.rawValue + 1) // else hidden behind the overlay
         panel.makeKey()
         panel.makeFirstResponder(canvas)
         NSCursor.arrow.set()
@@ -290,6 +296,7 @@ final class SelectionOverlayController {
 
     /// The capture area was resized/moved on the canvas (image pixels, top-left origin).
     private func captureRectChanged(_ rect: CGRect) {
+        editModel?.searchArea = rect
         guard let screen = editScreen, let scale = editModel?.imageScale else { return }
         let local = CGRect(x: rect.minX / scale, y: screen.frame.height - rect.maxY / scale,
                            width: rect.width / scale, height: rect.height / scale)
@@ -361,6 +368,10 @@ final class SelectionOverlayController {
     private func finish(_ result: OverlayResult) {
         panels.forEach { $0.orderOut(nil) }
         panels.removeAll()
+        if state.editing {
+            NSColorPanel.shared.orderOut(nil)
+            NSColorPanel.shared.level = .floating
+        }
         NSCursor.arrow.set()
         let completion = self.completion
         self.completion = nil
@@ -381,11 +392,13 @@ final class SelectionOverlayController {
 /// Borderless full-screen panel above everything, able to take keyboard focus
 /// without activating Kadraj (the frontmost app keeps its state).
 final class OverlayPanel: NSPanel {
+    static let windowLevel = NSWindow.Level.screenSaver
+
     init(screen: NSScreen) {
         super.init(contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel],
                    backing: .buffered, defer: false)
         setFrame(screen.frame, display: false)
-        level = .screenSaver
+        level = Self.windowLevel
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         isOpaque = true
         hasShadow = false

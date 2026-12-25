@@ -76,7 +76,8 @@ final class AnnotationCanvasView: NSView, NSTextFieldDelegate {
     private var scale: CGFloat {
         let margin: CGFloat = embedded ? 0 : 24
         let natural = 1 / model.imageScale
-        let fit = min((bounds.width - margin * 2) / imageSize.width, (bounds.height - margin * 2) / imageSize.height)
+        let padding = (model.document.backdrop?.padding(for: imageSize) ?? 0) * 2
+        let fit = min((bounds.width - margin * 2) / (imageSize.width + padding), (bounds.height - margin * 2) / (imageSize.height + padding))
         return max(0.05, min(natural, fit))
     }
 
@@ -110,15 +111,21 @@ final class AnnotationCanvasView: NSView, NSTextFieldDelegate {
         if !embedded {
             NSColor.windowBackgroundColor.blended(withFraction: 0.15, of: .black)?.setFill()
             bounds.fill()
-            ctx.saveGState()
-            ctx.setShadow(offset: CGSize(width: 0, height: 2), blur: 12, color: NSColor.black.withAlphaComponent(0.35).cgColor)
-            ctx.setFillColor(NSColor.white.cgColor)
-            ctx.fill(r)
-            ctx.restoreGState()
+            if let backdrop = model.document.backdrop {
+                AnnotationRenderer.drawBackdrop(backdrop, around: r, in: ctx)
+            } else {
+                ctx.saveGState()
+                ctx.setShadow(offset: CGSize(width: 0, height: 2), blur: 12, color: NSColor.black.withAlphaComponent(0.35).cgColor)
+                ctx.setFillColor(NSColor.white.cgColor)
+                ctx.fill(r)
+                ctx.restoreGState()
+            }
         }
 
         ctx.saveGState()
-        ctx.clip(to: r)
+        let radius = model.document.backdrop?.cornerRadius(for: r.size) ?? 0
+        ctx.addPath(CGPath(roundedRect: r, cornerWidth: radius, cornerHeight: radius, transform: nil))
+        ctx.clip()
         ctx.translateBy(x: r.minX, y: r.minY)
         ctx.scaleBy(x: s, y: s)
         if let captureRect { ctx.clip(to: captureRect) }
@@ -197,11 +204,13 @@ final class AnnotationCanvasView: NSView, NSTextFieldDelegate {
     private func committedLayer(excluding excluded: UUID?) -> CGImage? {
         var doc = model.document
         doc.crop = nil
+        doc.backdrop = nil // drawn around the image, not into it
         if let cache = layerCache, cache.document == doc, cache.excluded == excluded { return cache.image }
         doc.annotations.removeAll { $0.id == excluded }
         guard let image = AnnotationRenderer.render(base: model.base, document: doc) else { return nil }
         var key = model.document
         key.crop = nil
+        key.backdrop = nil
         layerCache = (key, excluded, image)
         return image
     }
@@ -290,7 +299,7 @@ final class AnnotationCanvasView: NSView, NSTextFieldDelegate {
         case .arrow, .line:
             if shift { p = Self.snapTo45(from: start, to: p) }
             draft = Annotation(id: id, kind: model.tool == .arrow ? .arrow(start, p) : .line(start, p), style: model.style)
-        case .rectangle, .ellipse, .blur, .pixelate:
+        case .rectangle, .ellipse, .blur, .pixelate, .redact:
             var rect = SelectionGeometry.normalizedRect(from: start, to: p)
             if shift, model.tool == .rectangle || model.tool == .ellipse {
                 let side = max(rect.width, rect.height)
@@ -301,9 +310,13 @@ final class AnnotationCanvasView: NSView, NSTextFieldDelegate {
             case .rectangle: .rectangle(rect)
             case .ellipse: .ellipse(rect)
             case .blur: .blur(rect)
+            case .redact: .redact(rect)
             default: .pixelate(rect)
             }
-            draft = Annotation(id: id, kind: kind, style: model.style)
+            // Redaction bars are black by convention; select one to give it another color.
+            var style = model.style
+            if model.tool == .redact { style.color = .black }
+            draft = Annotation(id: id, kind: kind, style: style)
         case .crop:
             let full = CGRect(origin: .zero, size: imageSize)
             cropDraft = SelectionGeometry.normalizedRect(from: start, to: p).intersection(full)
@@ -429,7 +442,7 @@ final class AnnotationCanvasView: NSView, NSTextFieldDelegate {
     static func isMeaningful(_ a: Annotation) -> Bool {
         switch a.kind {
         case .arrow(let p, let q), .line(let p, let q): return hypot(q.x - p.x, q.y - p.y) > 4
-        case .rectangle(let r), .ellipse(let r), .blur(let r), .pixelate(let r): return r.width > 3 && r.height > 3
+        case .rectangle(let r), .ellipse(let r), .blur(let r), .pixelate(let r), .redact(let r): return r.width > 3 && r.height > 3
         case .pen(let pts), .highlighter(let pts): return pts.count > 1
         default: return true
         }
@@ -480,7 +493,7 @@ extension AnnotationCanvasView {
 
     /// Toolbar color/width changes while typing restyle the text being edited.
     func textStyleChanged(_ style: AnnotationStyle) {
-        guard let field = textField else { return }
+        guard let field = textField, style != textStyle else { return }
         textStyle = style
         textSize = Self.fontSize(for: style.width)
         field.textColor = NSColor(cgColor: style.color.cgColor)

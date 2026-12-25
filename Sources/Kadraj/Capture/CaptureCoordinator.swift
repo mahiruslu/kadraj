@@ -13,6 +13,8 @@ enum CaptureMode: String {
     case ruler
     /// Pick a color with the system sampler (handled by AppDelegate, no overlay).
     case color
+    /// The area selected last time, captured without showing the overlay.
+    case repeatArea = "last-area"
 }
 
 /// Runs one capture at a time: permission gate → freeze screens → (overlay) → output.
@@ -32,6 +34,8 @@ final class CaptureCoordinator {
     /// Provided by AppDelegate.
     var openEditor: (CGImage, CGFloat) -> Void = { _, _ in }
     var pin: (CGImage, CGFloat) -> Void = { _, _ in }
+    /// Every finished screenshot, for the history (provided by AppDelegate).
+    var onScreenshot: (CGImage, CGFloat) -> Void = { _, _ in }
     /// True while a capture (overlay, scroll session, …) is running.
     var isBusy: Bool { isCapturing }
     /// Retained for the whole selection: overlay views reference the controller unowned.
@@ -47,7 +51,35 @@ final class CaptureCoordinator {
         self.onResult = onResult
     }
 
-    func start(_ mode: CaptureMode) {
+    private static let lastAreaKey = "lastCaptureArea"
+
+    /// The latest selected area: display and rect relative to it (points, bottom-left origin).
+    private var lastArea: (display: CGDirectDisplayID, rect: CGRect)? {
+        get {
+            guard let v = UserDefaults.standard.array(forKey: Self.lastAreaKey) as? [Double], v.count == 5,
+                  let display = CGDirectDisplayID(exactly: v[0]) else { return nil }
+            return (display, CGRect(x: v[1], y: v[2], width: v[3], height: v[4]))
+        }
+        set {
+            guard let (display, rect) = newValue else { return }
+            UserDefaults.standard.set([Double(display), rect.minX, rect.minY, rect.width, rect.height], forKey: Self.lastAreaKey)
+        }
+    }
+
+    /// Takes a screenshot for a Shortcuts action instead of the usual output; nil if cancelled.
+    func capture(_ mode: CaptureMode) async throws -> CGImage? {
+        guard !isCapturing, NSApp.modalWindow == nil else { throw CaptureError.busy }
+        guard ScreenCapturePermission.status == .granted else {
+            onPermissionMissing()
+            throw CaptureError.noPermission
+        }
+        isCapturing = true
+        defer { isCapturing = false }
+        return try await image(for: mode, frozen: ScreenFreezer.freezeAll())
+    }
+
+    /// `delay`: seconds to prepare the screen (open a menu, hover something) before it is frozen.
+    func start(_ mode: CaptureMode, delay: Int = 0) {
         guard !isCapturing else { return }
         // A modal panel (save/open dialog) would swallow all overlay events and lock the screen.
         guard NSApp.modalWindow == nil else {
@@ -69,6 +101,10 @@ final class CaptureCoordinator {
             }
             defer { release() }
             do {
+                if delay > 0 {
+                    let screen = NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) }
+                    guard await Countdown.run(seconds: delay, on: screen) else { return }
+                }
                 let frozen = try await ScreenFreezer.freezeAll()
                 guard !frozen.isEmpty else { throw CaptureError.noScreens }
                 guard let image = try await image(for: mode, frozen: frozen) else { return }
@@ -105,6 +141,15 @@ final class CaptureCoordinator {
             return screenUnderMouse(frozen)?.image
         }
 
+        if mode == .repeatArea {
+            guard let lastArea, let item = frozen.first(where: { $0.screen.displayID == lastArea.display }) else {
+                return try await self.image(for: .area, frozen: frozen) // nothing to repeat: select one
+            }
+            lastScale = item.scale
+            return item.image.cropping(to: SelectionGeometry.pixelCropRect(
+                selection: lastArea.rect, screenSize: item.screen.frame.size, scale: item.scale))
+        }
+
         let windows = try await WindowCapturer.candidates()
         let overlay = SelectionOverlayController(frozen: frozen, mode: mode,
                                                  settings: settingsStore.settings, windows: windows.list)
@@ -112,6 +157,13 @@ final class CaptureCoordinator {
         defer { activeOverlay = nil }
         let result = await withCheckedContinuation { continuation in
             overlay.run { continuation.resume(returning: $0) }
+        }
+        switch result {
+        case .edited, .image:
+            if mode == .area, let rect = overlay.state.selection, let screen = overlay.state.selectionScreen, let id = screen.displayID {
+                lastArea = (id, rect.offsetBy(dx: -screen.frame.minX, dy: -screen.frame.minY))
+            }
+        default: break
         }
         if mode == .ruler {
             var measured: (CGRect, CGFloat)?
@@ -171,6 +223,7 @@ final class CaptureCoordinator {
     /// Carries out the action picked in the in-place editor toolbar.
     private func handle(_ image: CGImage, action: OverlayAction) async throws {
         let settings = settingsStore.settings
+        if action != .ocr, action != .qr { onScreenshot(image, lastScale) }
         switch action {
         case .done:
             onResult(await CaptureOutput.deliver(image, settings: settings, scale: lastScale))
@@ -204,11 +257,13 @@ final class CaptureCoordinator {
 }
 
 enum CaptureError: LocalizedError {
-    case noScreens
+    case noScreens, busy, noPermission
 
     var errorDescription: String? {
         switch self {
         case .noScreens: String(localized: "No screen found to capture.")
+        case .busy: String(localized: "Another capture is in progress.")
+        case .noPermission: String(localized: "Kadraj needs Screen Recording permission.")
         }
     }
 }
