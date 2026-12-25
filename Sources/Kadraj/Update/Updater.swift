@@ -163,8 +163,12 @@ final class Updater {
             defer { busy = false }
             do {
                 try await Self.download(release, replacing: app)
-                Self.relaunchAfterExit(app)
+                Relauncher.relaunch { [toast] in
+                    toast.show(symbol: "checkmark.circle", title: String(localized: "Update installed"),
+                               detail: String(localized: "Restart Kadraj to use the new version."))
+                }
             } catch {
+                EditorWindowController.forgetDiscardedChanges() // still running: ask again when quitting
                 toast.show(symbol: "exclamationmark.triangle", title: String(localized: "Update failed"),
                            detail: String(localized: "\(error.localizedDescription) The current version was not changed."))
             }
@@ -260,15 +264,6 @@ final class Updater {
         guard info?["CFBundleIdentifier"] as? String == Bundle.main.bundleIdentifier,
               let shipped = (info?["CFBundleShortVersionString"] as? String).flatMap(SemanticVersion.init),
               shipped == version else { throw UpdateError.versionMismatch }
-    }
-
-    /// Starts the new copy only after this process has exited, so two instances never run at once.
-    private static func relaunchAfterExit(_ app: URL) {
-        let waiter = Process()
-        waiter.executableURL = URL(fileURLWithPath: "/bin/sh")
-        waiter.arguments = ["-c", "while kill -0 \(getpid()) 2>/dev/null; do sleep 0.2; done; /usr/bin/open \"$0\"", app.path]
-        try? waiter.run()
-        NSApp.terminate(nil)
     }
 
     private func copyAction(_ command: String) -> ToastAction {

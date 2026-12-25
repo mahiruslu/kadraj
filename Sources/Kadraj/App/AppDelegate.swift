@@ -18,10 +18,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var settingsWindow: SettingsWindowController?
     private var cancellables: Set<AnyCancellable> = []
     private var updateTimer: Timer?
+    private var terminationSignal: DispatchSourceSignal?
+    /// URLs that launched the app can arrive before setup is done; they run right after it.
+    private var pendingURLs: [URL] = []
+    private var isReady = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.mainMenu = Self.makeMainMenu()
         Task.detached { Updater.sweepLeftovers() }
+        QuickAccessModel.removeDragFiles()
+        handleTerminationSignal()
         // Load the OCR model now: a cold first recognition can take tens of seconds.
         let ocrLanguages = settingsStore.settings.ocrLanguages
         Task { await TextRecognizer.prewarm(languages: ocrLanguages) }
@@ -46,8 +52,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         coordinator.startRecording = { rect, screen in try await recorder.start(region: rect, screen: screen) }
         EditorWindowController.settings = { [settingsStore] in settingsStore.settings }
         quickAccess.pin = { [pins] result in pins.pin(result.image, pointSize: result.pointSize) }
-        EditorWindowController.pin = { [pins] image in pins.pin(image) }
-        pins.onEdit = { image in EditorWindowController.open(image: image, sourceURL: nil) }
+        EditorWindowController.pin = { [pins] image, scale in
+            pins.pin(image, pointSize: CGSize(width: CGFloat(image.width) / scale, height: CGFloat(image.height) / scale))
+        }
+        pins.onEdit = { image, scale in EditorWindowController.open(image: image, sourceURL: nil, scale: scale) }
         quickAccess.edit = { result in
             EditorWindowController.open(image: result.image, sourceURL: result.fileURL, scale: result.scale)
         }
@@ -121,6 +129,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         updateTimer = Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.checkForUpdatesIfDue() }
         }
+
+        isReady = true
+        pendingURLs.forEach(handle)
+        pendingURLs.removeAll()
+    }
+
+    /// The install script ends a running Kadraj with SIGTERM: finish the video before exiting.
+    /// No questions are asked, since nobody may be there to answer them.
+    private func handleTerminationSignal() {
+        signal(SIGTERM, SIG_IGN) // otherwise the default action ends the process first
+        let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+        source.setEventHandler { [weak self] in
+            Task { @MainActor in
+                await self?.recorder?.stopAndWait()
+                QuickAccessModel.removeDragFiles()
+                exit(0)
+            }
+        }
+        source.resume()
+        terminationSignal = source
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        QuickAccessModel.removeDragFiles()
     }
 
     private func checkForUpdatesIfDue() {
@@ -129,7 +161,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard EditorWindowController.confirmCloseAll() else { return .terminateCancel }
-        guard let recorder, recorder.isRecording else { return .terminateNow }
+        guard let recorder, recorder.hasUnfinishedFile else { return .terminateNow }
         // Finalize the recording first; an unfinished MP4 has no index and won't play.
         Task {
             await recorder.stopAndWait()
@@ -146,7 +178,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
-        for url in urls { handle(url) }
+        guard isReady else { return pendingURLs.append(contentsOf: urls) }
+        urls.forEach(handle)
     }
 
     /// kadraj://capture/area|window|fullscreen|text|qr, kadraj://settings

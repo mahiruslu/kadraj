@@ -36,6 +36,6 @@ codesign --force --options runtime --timestamp=none --entitlements Resources/Kad
 echo "==> Signed with: $identity"
 
 pkill -x Kadraj 2>/dev/null || true
-sleep 0.5
+for _ in {1..60}; do pgrep -x Kadraj >/dev/null || break; sleep 0.5; done # finishes a recording first
 open "$APP"
 echo "==> Running $APP"

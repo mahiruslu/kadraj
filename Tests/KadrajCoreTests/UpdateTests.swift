@@ -40,6 +40,7 @@ private let sample = #"""
 
 @Test func strictVersionParsing() throws {
     #expect(SemanticVersion("1..2") == nil)
+    #expect(SemanticVersion("99999999999999999999.0.0") == nil) // doesn't fit in Int
     #expect(SemanticVersion("-1.2.3") == nil)
     #expect(SemanticVersion("+1.2.3") == nil)
     #expect(SemanticVersion("1.-2.3") == nil)

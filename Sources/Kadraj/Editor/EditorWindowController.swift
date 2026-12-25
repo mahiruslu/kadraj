@@ -6,8 +6,8 @@ import SwiftUI
 final class EditorWindowController: NSObject, NSWindowDelegate {
     /// One editor per capture: reopening the same capture brings its window forward.
     private static var open: [String: EditorWindowController] = [:]
-    /// Pins an image (provided by AppDelegate).
-    static var pin: (CGImage) -> Void = { _ in }
+    /// Pins an image, given its pixels per point (provided by AppDelegate).
+    static var pin: (CGImage, CGFloat) -> Void = { _, _ in }
     /// Current capture settings (save folder, format), provided by AppDelegate.
     static var settings: () -> CaptureSettings = { .defaults(home: FileManager.default.homeDirectoryForCurrentUser) }
 
@@ -15,6 +15,8 @@ final class EditorWindowController: NSObject, NSWindowDelegate {
     private let window: NSWindow
     private let key: String
     private let canvas: AnnotationCanvasView
+    /// The document the user chose not to save, so an update doesn't ask twice about it.
+    private var discarded: AnnotationDocument?
 
     /// `scale`: pixels per point of the screen the image came from (1x captures show at full size).
     static func open(image: CGImage, sourceURL: URL?, scale: CGFloat = 2) {
@@ -51,7 +53,9 @@ final class EditorWindowController: NSObject, NSWindowDelegate {
                                                             onSave: { [weak self] in self?.save() },
                                                             onPin: { [weak self] in
                                                                 self?.canvas.commitText()
-                                                                if let image = self?.model.render() { Self.pin(image) }
+                                                                if let self, let image = self.model.render() {
+                                                                    Self.pin(image, self.model.imageScale)
+                                                                }
                                                             }))
         let stack = NSStackView(views: [toolbar, canvas])
         stack.orientation = .vertical
@@ -97,9 +101,7 @@ final class EditorWindowController: NSObject, NSWindowDelegate {
         guard let image = model.render() else { return false }
         do {
             if let url = model.sourceURL {
-                let format: ImageFormat = ["jpg", "jpeg"].contains(url.pathExtension.lowercased()) ? .jpeg : .png
-                guard let data = ImageEncoder.data(for: image, format: format) else { throw CocoaError(.fileWriteUnknown) }
-                try data.write(to: url, options: .atomic)
+                try CaptureOutput.write(image, to: url)
                 model.markSaved(at: url)
             } else {
                 let url = try CaptureOutput.save(image, settings: Self.settings(), date: Date())
@@ -121,10 +123,8 @@ final class EditorWindowController: NSObject, NSWindowDelegate {
         panel.nameFieldStringValue = model.sourceURL?.lastPathComponent ?? "Kadraj.png"
         panel.beginSheetModal(for: window) { [weak self] response in
             guard response == .OK, let url = panel.url, let self else { return }
-            let format: ImageFormat = ["jpg", "jpeg"].contains(url.pathExtension.lowercased()) ? .jpeg : .png
             do {
-                guard let data = ImageEncoder.data(for: image, format: format) else { throw CocoaError(.fileWriteUnknown) }
-                try data.write(to: url, options: .atomic)
+                try CaptureOutput.write(image, to: url)
                 self.model.markSaved(at: url)
                 self.window.title = url.lastPathComponent
             } catch {
@@ -146,18 +146,30 @@ final class EditorWindowController: NSObject, NSWindowDelegate {
         alert.addButton(withTitle: String(localized: "Cancel"))
         switch alert.runModal() {
         case .alertFirstButtonReturn: return save()
-        case .alertSecondButtonReturn: return true
+        case .alertSecondButtonReturn:
+            discarded = model.document
+            return true
         default: return false
         }
     }
 
     /// Runs the unsaved-changes prompt for every open editor; false if the user cancelled.
     static func confirmCloseAll() -> Bool {
-        for controller in open.values where !controller.windowShouldClose(controller.window) {
-            controller.show()
-            return false
+        for controller in open.values {
+            controller.canvas.commitText()
+            if controller.discarded == controller.model.document { continue } // already answered
+            guard controller.windowShouldClose(controller.window) else {
+                forgetDiscardedChanges()
+                controller.show()
+                return false
+            }
         }
         return true
+    }
+
+    /// The app keeps running after all: unsaved changes must be asked about again.
+    static func forgetDiscardedChanges() {
+        for controller in open.values { controller.discarded = nil }
     }
 
     func windowWillClose(_ notification: Notification) {

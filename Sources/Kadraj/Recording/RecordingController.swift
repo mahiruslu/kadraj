@@ -19,6 +19,10 @@ final class RecordingController {
     }
 
     var isRecording: Bool { session != nil }
+    /// Stopped recordings whose file is still being written, by file.
+    private var finalizing: [URL: Task<Void, Never>] = [:]
+    /// Quitting now would lose or damage a video: one is running or still being written.
+    var hasUnfinishedFile: Bool { isRecording || !finalizing.isEmpty }
 
     var elapsedText: String {
         guard let startedAt else { return "" }
@@ -95,12 +99,14 @@ final class RecordingController {
         return audio
     }
 
-    func stop() {
-        Task { await stopAndWait() }
+    /// Stops and returns once every file is complete, including one stopped earlier (used when
+    /// quitting, so the MP4 stays playable).
+    func stopAndWait() async {
+        stop()
+        while let task = finalizing.values.first { await task.value }
     }
 
-    /// Finalizes the file (also used when quitting, so the MP4 stays playable).
-    func stopAndWait() async {
+    func stop() {
         guard let session else { return }
         let endTime = CMClockGetTime(CMClockGetHostTimeClock()) // before any await
         let elapsed = elapsedText
@@ -109,11 +115,15 @@ final class RecordingController {
         self.session = nil
         startedAt = nil
         onStateChange(false)
-        do {
-            let url = try await session.stop(endTime: endTime)
-            showResult(url, elapsed: elapsed)
-        } catch {
-            RecognitionOutput.showError(error.localizedDescription, toast: toast)
+        let file = session.url
+        finalizing[file] = Task {
+            defer { finalizing[file] = nil }
+            do {
+                let url = try await session.stop(endTime: endTime)
+                showResult(url, elapsed: elapsed)
+            } catch {
+                RecognitionOutput.showError(error.localizedDescription, toast: toast)
+            }
         }
     }
 

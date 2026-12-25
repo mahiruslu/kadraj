@@ -81,9 +81,12 @@ quit_running_app() {
   pgrep -x -U "$uid" "$name" >/dev/null 2>&1 || return 0
   info "Quitting running Kadraj"
   pkill -x -U "$uid" "$name" 2>/dev/null || true
-  for _ in 1 2 3 4 5 6 7 8 9 10; do
+  # Up to 30 s: a running screen recording is finished first.
+  local tries=0
+  while [ $tries -lt 60 ]; do
     pgrep -x -U "$uid" "$name" >/dev/null 2>&1 || return 0
     sleep 0.5
+    tries=$((tries + 1))
   done
   pkill -9 -x -U "$uid" "$name" 2>/dev/null || true
   sleep 0.5

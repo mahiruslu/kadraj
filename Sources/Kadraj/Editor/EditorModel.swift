@@ -64,7 +64,7 @@ final class EditorModel: ObservableObject {
         didSet { if tool != .select { selection = nil } }
     }
     @Published var style = AnnotationStyle(color: .red, width: .medium) {
-        didSet { applyStyleToSelection() }
+        didSet { applyStyleToSelection(widthChanged: style.width != oldValue.width) }
     }
     @Published var selection: UUID?
     let base: CGImage
@@ -120,11 +120,11 @@ final class EditorModel: ObservableObject {
         if let id = selection, !document.annotations.contains(where: { $0.id == id }) { selection = nil }
     }
 
-    /// Changing color or width while something is selected restyles it (one undo step).
-    private func applyStyleToSelection() {
-        guard let id = selection, var annotation = document.annotations.first(where: { $0.id == id }),
-              annotation.style != style else { return }
-        annotation.style = style
+    /// Changing color or width while something is selected restyles it (one undo step), leaving
+    /// the other property as it is. `history` ignores a change that makes no difference.
+    private func applyStyleToSelection(widthChanged: Bool) {
+        guard let id = selection, var annotation = document.annotations.first(where: { $0.id == id }) else { return }
+        if widthChanged { annotation.style.width = style.width } else { annotation.style.color = style.color }
         replace(annotation)
     }
 }

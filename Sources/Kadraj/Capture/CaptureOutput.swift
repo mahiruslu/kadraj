@@ -50,6 +50,13 @@ enum CaptureOutput {
         }
     }
 
+    /// Writes to a location the user chose; the file extension decides the format.
+    nonisolated static func write(_ image: CGImage, to url: URL) throws {
+        let format: ImageFormat = ["jpg", "jpeg"].contains(url.pathExtension.lowercased()) ? .jpeg : .png
+        guard let data = ImageEncoder.data(for: image, format: format) else { throw CocoaError(.fileWriteUnknown) }
+        try data.write(to: url, options: .atomic)
+    }
+
     nonisolated static func save(_ image: CGImage, encoded: Data? = nil, settings: CaptureSettings, date: Date) throws -> URL {
         let fm = FileManager.default
         try fm.createDirectory(at: settings.saveDirectory, withIntermediateDirectories: true)

@@ -133,7 +133,7 @@ private struct GeneralTab: View {
                 }
                 Toggle("Highlight clicks", isOn: $settings.highlightClicks)
                 Toggle("Show keyboard shortcuts", isOn: $settings.showKeystrokes)
-                    .help("Only combinations with ⌘, ⌃ or ⌥ and keys like Return or Esc; typed text is never shown.")
+                    .help("Only combinations with ⌘ or ⌃ and keys like Return or Esc; typed text is never shown.")
                 if settings.showKeystrokes, !RecordingOverlay.canShowKeys(prompt: false) {
                     HStack {
                         Text("Needs Accessibility access to see key presses.").font(.caption).foregroundStyle(.secondary)

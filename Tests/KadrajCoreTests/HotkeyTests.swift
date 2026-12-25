@@ -57,7 +57,10 @@ import Testing
     #expect(KeystrokeDisplay.label(keyCode: 49, modifiers: []) == nil)              // Space
     #expect(KeystrokeDisplay.label(keyCode: 8, modifiers: [.command]) == "⌘C")
     #expect(KeystrokeDisplay.label(keyCode: 21, modifiers: [.command, .shift]) == "⇧⌘4")
-    #expect(KeystrokeDisplay.label(keyCode: 0, modifiers: [.option]) == "⌥A")
+    #expect(KeystrokeDisplay.label(keyCode: 12, modifiers: [.option]) == nil)       // @ on Turkish Q
+    #expect(KeystrokeDisplay.label(keyCode: 0, modifiers: [.option, .shift]) == nil)
+    #expect(KeystrokeDisplay.label(keyCode: 0, modifiers: [.option, .command]) == "⌥⌘A")
+    #expect(KeystrokeDisplay.label(keyCode: 123, modifiers: [.option]) == "⌥←")
     #expect(KeystrokeDisplay.label(keyCode: 36, modifiers: []) == "Return")        // special keys show alone
     #expect(KeystrokeDisplay.label(keyCode: 53, modifiers: []) == "Esc")
     #expect(KeystrokeDisplay.label(keyCode: 125, modifiers: [.shift]) == "⇧↓")

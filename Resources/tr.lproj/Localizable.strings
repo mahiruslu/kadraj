@@ -183,5 +183,7 @@
 "Restart Now" = "Şimdi Yeniden Başlat";
 "Highlight clicks" = "Tıklamaları vurgula";
 "Show keyboard shortcuts" = "Klavye kısayollarını göster";
-"Only combinations with ⌘, ⌃ or ⌥ and keys like Return or Esc; typed text is never shown." = "Sadece ⌘, ⌃ veya ⌥ içeren kombinasyonlar ve Return, Esc gibi tuşlar; yazılan metin asla gösterilmez.";
+"Update installed" = "Güncelleme kuruldu";
+"Restart Kadraj to use the new version." = "Yeni sürümü kullanmak için Kadraj'ı yeniden başlatın.";
+"Only combinations with ⌘ or ⌃ and keys like Return or Esc; typed text is never shown." = "Sadece ⌘ veya ⌃ içeren kombinasyonlar ve Return, Esc gibi tuşlar; yazılan metin asla gösterilmez.";
 "Needs Accessibility access to see key presses." = "Tuşları görebilmek için Erişilebilirlik izni gerekir.";

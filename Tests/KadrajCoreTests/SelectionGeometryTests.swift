@@ -34,3 +34,12 @@ import Testing
         == CGRect(x: 89, y: 11, width: 10, height: 10))
     #expect(SelectionGeometry.nudge(r, dx: -20, dy: 0, resize: true, within: b).width == 1)
 }
+
+@Test func resizeKeepsTheTopEdge() {
+    let b = CGRect(x: 0, y: 0, width: 100, height: 100)
+    // Touching the top of the screen: there is still room to grow downward.
+    let top = CGRect(x: 10, y: 60, width: 20, height: 40)
+    #expect(SelectionGeometry.nudge(top, dx: 0, dy: 10, resize: true, within: b) == CGRect(x: 10, y: 50, width: 20, height: 50))
+    #expect(SelectionGeometry.nudge(top, dx: 0, dy: -10, resize: true, within: b) == CGRect(x: 10, y: 70, width: 20, height: 30))
+    #expect(SelectionGeometry.nudge(top, dx: 0, dy: 500, resize: true, within: b) == CGRect(x: 10, y: 0, width: 20, height: 100))
+}

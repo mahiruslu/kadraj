@@ -325,9 +325,7 @@ final class SelectionOverlayController {
         let resize = event.modifierFlags.contains(.option)
         if resize {
             // ⌥→ wider, ⌥← narrower, ⌥↓ taller (grows downward), ⌥↑ shorter; the top edge stays put.
-            var r = SelectionGeometry.nudge(selection, dx: dx, dy: -dy, resize: true, within: screen.frame)
-            r.origin.y = selection.maxY - r.height
-            state.selection = r.intersection(screen.frame)
+            state.selection = SelectionGeometry.nudge(selection, dx: dx, dy: -dy, resize: true, within: screen.frame)
         } else {
             state.selection = SelectionGeometry.nudge(selection, dx: dx, dy: dy, resize: false, within: screen.frame)
         }

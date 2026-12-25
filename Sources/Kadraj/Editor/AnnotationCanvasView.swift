@@ -348,7 +348,7 @@ final class AnnotationCanvasView: NSView, NSTextFieldDelegate {
     // MARK: Keyboard
 
     override func keyDown(with event: NSEvent) {
-        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting(.capsLock)
         let chars = event.charactersIgnoringModifiers?.lowercased() ?? ""
         if flags.contains(.command) {
             switch chars {
@@ -404,7 +404,9 @@ final class AnnotationCanvasView: NSView, NSTextFieldDelegate {
             }
             model.replace(a.translated(dx: d.0, dy: d.1))
         default:
-            if let c = chars.first, let tool = EditorTool.allCases.first(where: { $0.shortcut == c }), flags.isEmpty {
+            if let c = chars.first, flags.isEmpty,
+               // In the capture overlay the selection itself is the crop.
+               let tool = EditorTool.allCases.first(where: { $0.shortcut == c && !(embedded && $0 == .crop) }) {
                 model.tool = tool
             } else if let c = chars.first, flags.isEmpty, onActionKey(c) {
                 return
