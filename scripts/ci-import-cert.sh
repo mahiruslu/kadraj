@@ -30,9 +30,10 @@ security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" "$
 security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
 rm -f "$P12"
 
-if ! security find-identity -v -p codesigning "$KEYCHAIN" | grep -qF "\"$DEVELOPER_ID_NAME\""; then
+identities="$(security find-identity -v -p codesigning "$KEYCHAIN")"
+if ! grep -qF "\"$DEVELOPER_ID_NAME\"" <<< "$identities"; then
   echo "::error::Identity \"$DEVELOPER_ID_NAME\" not found in the imported certificate."
-  security find-identity -v -p codesigning "$KEYCHAIN"
+  echo "$identities"
   exit 1
 fi
 

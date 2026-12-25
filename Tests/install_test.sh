@@ -91,14 +91,14 @@ fi
 
 run_install 1.2.0 >/dev/null 2>&1
 err="$(run_install bad 2>&1 >/dev/null)"; code=$?
-if [ $code -ne 0 ] && echo "$err" | grep -qi checksum && [ "$(marker)" = "1.2.0" ]; then
+if [ $code -ne 0 ] && grep -qi checksum <<< "$err" && [ "$(marker)" = "1.2.0" ]; then
   pass "checksum mismatch keeps old app"
 else
   fail "checksum mismatch keeps old app" "code=$code marker=$(marker) err=$err"
 fi
 
 err="$(run_install 9.9.9 2>&1 >/dev/null)"; code=$?
-if [ $code -ne 0 ] && echo "$err" | grep -q "9.9.9" && [ "$(marker)" = "1.2.0" ]; then
+if [ $code -ne 0 ] && grep -q "9.9.9" <<< "$err" && [ "$(marker)" = "1.2.0" ]; then
   pass "missing release fails clearly"
 else
   fail "missing release fails clearly" "code=$code err=$err"
@@ -109,7 +109,7 @@ KADRAJ_BASE_URL="file://$FIX" KADRAJ_NO_LAUNCH=1 KADRAJ_INSTALL_DIR="$APPS" \
   bash -s -- 1.2.0 < "$ROOT/install.sh" >/dev/null 2>&1
 expect "piped install works" "marker $(marker)" [ "$(marker)" = "1.2.0" ]
 
-if grep -n 'sudo' "$ROOT/install.sh" "$ROOT/uninstall.sh" | grep -v '#' | grep -q .; then
+if grep -q '^[^#]*sudo' "$ROOT/install.sh" "$ROOT/uninstall.sh"; then
   fail "no sudo" "$(grep -n sudo "$ROOT/install.sh" "$ROOT/uninstall.sh")"
 else
   pass "no sudo"
@@ -139,5 +139,10 @@ if pgrep -x kadrajtestproc >/dev/null; then fail "quits running app" "process st
 # --- uninstall ---
 KADRAJ_INSTALL_DIR="$APPS" KADRAJ_NO_LAUNCH=1 HOME="$TMP/home" bash "$ROOT/uninstall.sh" >/dev/null 2>&1
 expect "uninstall removes app" "still exists" [ ! -e "$APPS/Kadraj.app" ]
+
+# A folder with a space must not be split into other paths.
+mkdir -p "$TMP/my apps/Kadraj.app" "$TMP/my/Kadraj.app"
+KADRAJ_INSTALL_DIR="$TMP/my apps" KADRAJ_NO_LAUNCH=1 HOME="$TMP/home" bash "$ROOT/uninstall.sh" >/dev/null 2>&1
+if [ ! -e "$TMP/my apps/Kadraj.app" ] && [ -e "$TMP/my/Kadraj.app" ]; then pass "uninstall handles spaces"; else fail "uninstall handles spaces" "wrong folder removed"; fi
 
 exit $FAILED
